@@ -43,7 +43,7 @@
    GABOrg · Organização institucional da SEDUC-MT
    Front-end único. Backend: Google Apps Script + Google Sheets (Codigo.gs)
    ===================================================================== */
-const VERSAO = '1.66.0';
+const VERSAO = '1.67.0';
 const NW = 236, NH = 82, GX = 26, GY = 50, GV = 14, IND = 30;
 
 const TIPOS = {
@@ -79,6 +79,25 @@ const SINAIS = {
 };
 const sinaisDe = s => String((s && s.sinais) || '').split(/\s*;\s*/).filter(Boolean);
 const sinalInfo = k => SINAIS[k] || { cor:'#64748b', ic:'fa-tag' };
+/* DGA vinculado ao setor (1.67.0): símbolo do cargo (DGA-1 a DGA-10) e se o setor tem ou não esse cargo */
+const DGA_CODS = ['DGA-1','DGA-2','DGA-3','DGA-4','DGA-5','DGA-6','DGA-7','DGA-8','DGA-9','DGA-10'];
+const DGA_CORES = ['#7f1d1d','#b91c1c','#c2410c','#d97706','#ca8a04','#65a30d','#0d9488','#0284c7','#4f46e5','#7c3aed'];
+const corDGA = c => DGA_CORES[DGA_CODS.indexOf(c)] || '#475569';
+const dgaSugerido = s => { try { const r = CHEFIAS_PADRAO.find(r => r.teste(s)); return r ? r.cod : ''; } catch (e) { return ''; } };
+const dgaCat = s => s.dgaTem === 'Não' ? 'Não possui DGA' : s.dga ? s.dga : s.dgaTem === 'Sim' ? 'Possui (símbolo não informado)' : 'Não informado';
+const dgaValor = c => { const r = (DB.rubricas || []).find(r => String(r.codigo).trim().toUpperCase() === String(c).toUpperCase()); if (r) return num(r.valorMensal); const o = (typeof DGA_OFICIAL !== 'undefined' ? DGA_OFICIAL : []).find(x => x[0] === c); return o ? o[1] : 0; };
+function dgaPilula(s){
+  if (!s.dga && !s.dgaTem) return '';
+  if (s.dgaTem === 'Não') return `<span class="no-dga nao" title="Não possui ${esc(s.dga || 'DGA')}">${esc(s.dga || 'DGA')}</span>`;
+  return `<span class="no-dga" style="--c:${corDGA(s.dga)}" title="${esc(s.dga || 'DGA')} · possui">${esc(s.dga || 'DGA')}</span>`;
+}
+function definirDGA(id, campo, v){ if (somenteLeitura()) return; const s = porId.get(id); if (!s) return; alterar(s, campo, v); if (campo === 'dga' && v && !s.dgaTem) alterar(s, 'dgaTem', 'Sim', true); desenharMapa(); if (selId === id) renderPainel(); }
+async function dgaEmLote(){
+  if (somenteLeitura()) return; const sug = DB.setores.filter(s => s.status !== 'Extinto' && !s.dga && dgaSugerido(s));
+  if (!sug.length) return toast('Todos os setores de chefia já têm DGA informado.');
+  if (!await confirmar('Preencher DGA padrão', `Vincular o DGA padrão a <b>${sug.length}</b> setor(es) sem DGA informado (Secretário DGA-1, Adjuntos DGA-2, Superintendências DGA-3, Coordenadorias DGA-5), marcados como <b>possui</b>?`)) return;
+  sug.forEach(s => { alterar(s, 'dga', dgaSugerido(s), true); if (!s.dgaTem) alterar(s, 'dgaTem', 'Sim', true); }); desenharMapa(); toast(`DGA padrão vinculado a ${sug.length} setor(es).`);
+}
 function sinaisCantoHTML(s){
   const l = sinaisDe(s); if (!l.length) return '';
   const xs = l.filter(k => sinalInfo(k).x), os = l.filter(k => !sinalInfo(k).x);
@@ -105,14 +124,14 @@ const TIPOS_VINCULO = ['Apoio técnico','Supervisão','Fluxo de processos','Cola
 const PALETA_AREA = ['#1e3a8a','#0891b2','#7c3aed','#ea580c','#059669','#db2777','#ca8a04','#4f46e5','#0d9488','#9333ea','#64748b','#be123c'];
 
 const CAMPOS = {
-  setores: ['id','nome','sigla','tipo','paiId','ordem','status','responsavel','contato','competencias','entregas','orcamento','custoMensal','servidores','comissionados','impacto','impactoDescricao','positivos','negativos','layout','colunas','dx','dy','atualizadoEm','atualizadoPor','quantidade','sinais'],
+  setores: ['id','nome','sigla','tipo','paiId','ordem','status','responsavel','contato','competencias','entregas','orcamento','custoMensal','servidores','comissionados','impacto','impactoDescricao','positivos','negativos','layout','colunas','dx','dy','atualizadoEm','atualizadoPor','quantidade','sinais','dga','dgaTem'],
   validacoes: ['id','setorId','validadorId','status','parecer','solicitadoEm','solicitadoPor','respondidoEm','respondidoPor'],
   vinculos: ['id','origemId','destinoId','tipo','descricao'],
   historico: ['id','setorId','data','usuario','acao'],
   rubricas: ['id','codigo','nome','categoria','valorMensal','encargos','meses','observacao','ativo','atualizadoEm','atualizadoPor','percEfetivo','fonte'],
   despesas: ['id','setorId','rubricaId','descricao','quantidade','valorUnitario','meses','cenario','observacao','atualizadoEm','atualizadoPor','vinculo'],
   propostas: ['id','nome','descricao','status','itens','criadoEm','criadoPor','atualizadoEm','atualizadoPor'],
-  propSetores: ['id','propostaId','setorId','nome','sigla','tipo','paiId','ordem','status','responsavel','contato','competencias','entregas','orcamento','custoMensal','servidores','comissionados','impacto','impactoDescricao','positivos','negativos','layout','colunas','dx','dy','atualizadoEm','atualizadoPor','quantidade','excluido','sinais'],
+  propSetores: ['id','propostaId','setorId','nome','sigla','tipo','paiId','ordem','status','responsavel','contato','competencias','entregas','orcamento','custoMensal','servidores','comissionados','impacto','impactoDescricao','positivos','negativos','layout','colunas','dx','dy','atualizadoEm','atualizadoPor','quantidade','excluido','sinais','dga','dgaTem'],
   escolas: ['id','codigo','nome','dre','municipio','tipo','localidade','endereco','numero','cep','bairro','telefone','email','latitude','longitude','atualizadoEm','atualizadoPor','alunos','inclusiva','profissionais'],
   obras: ['id','origem','instrumento','codigo','dre','municipio','unidade','escolaCodigo','vinculo','rede','objeto','salas','alunos','empresa','status','valor','execFisica','execFinanceira','situacao','previsao','inaugurar','aptaSpat','aptaSagr','atoGs','dataInauguracao','obsSuob','obsSpat','obsSagr','observacoes','latitude','longitude','atualizadoEm','atualizadoPor'],
   convenios: ['id','municipio','numero','objeto','escolaCodigo','rede','dataAssinatura','dataTermino','valorConcedente','valorContrapartida','valorRepassado','valorExecutado','execFisica','situacaoPrazo','prestacaoContas','situacao','observacoes','responsavel','dataAtualizacao','atualizadoEm','atualizadoPor'],
@@ -472,7 +491,7 @@ function sairSimulacao(){ delete cfg.simulado; aplicarAcessoUI(); trocarVista('u
 /* exportações e documentos respeitam as permissões extras */
 ['exportarCSV', 'exportarJSON', 'exportarEscolasMT', 'svExportar', 'exportarChefias', 'csvBaixar'].forEach(n => { const f = window[n]; if (typeof f !== 'function') return; window[n] = function(){ if (!podeExtra('exportar')) return toast('Seu perfil não pode exportar planilhas.', 'aviso'); return f.apply(this, arguments); }; });
 /* excluir e importar substituindo exigem o nível Completo na seção */
-[['excluirSetor', 'estrutura'], ['excluirDespesa', 'financeiro'], ['excluirRubrica', 'financeiro'], ['excluirProposta', 'propostas'], ['svExcluir', 'servidores'], ['svConfirmar', 'servidores'], ['obExcluir', 'obras'], ['obImportar', 'obras'], ['cvExcluir', 'convenios'], ['importarEscolasMT', 'escolas']].forEach(([n, k]) => { const f = window[n]; if (typeof f !== 'function') return;
+[['excluirSetor', 'estrutura'], ['excluirDespesa', 'financeiro'], ['excluirRubrica', 'financeiro'], ['svExcluir', 'servidores'], ['svConfirmar', 'servidores'], ['obExcluir', 'obras'], ['obImportar', 'obras'], ['cvExcluir', 'convenios'], ['importarEscolasMT', 'escolas']].forEach(([n, k]) => { const f = window[n]; if (typeof f !== 'function') return;
   window[n] = function(){ if (!podeExcluirSec(k)) return toast(`Seu perfil pode editar ${(SECOES_LISTA.find(x => x[0] === k) || [0, k])[1]}, mas excluir e importar exigem o acesso Completo.`, 'aviso'); return f.apply(this, arguments); }; });
 ['emitirDoc', 'exportarMinuta'].forEach(n => { const f = window[n]; if (typeof f !== 'function') return; window[n] = function(){ if (!podeExtra('documentos')) return toast('Seu perfil não pode emitir documentos.', 'aviso'); return f.apply(this, arguments); }; });
 
@@ -819,7 +838,7 @@ function registrar(setorId, acao){
   DB.historico.unshift(h); if (DB.historico.length > 3000) DB.historico.length = 3000;
   enfileirar('historico', h);
 }
-const ROTULOS = { sinais:'Sinalizações', quantidade:'Unidades representadas', nome:'Nome', sigla:'Sigla', tipo:'Tipo', paiId:'Setor superior', status:'Situação', responsavel:'Responsável', contato:'Contato', competencias:'Competências', entregas:'Entregas', orcamento:'Orçamento anual', custoMensal:'Custo mensal', servidores:'Servidores', comissionados:'Cargos comissionados', impacto:'Impacto', impactoDescricao:'Descrição do impacto', positivos:'Pontos positivos', negativos:'Pontos negativos', layout:'Disposição dos subordinados', colunas:'Colunas', ordem:'Ordem' };
+const ROTULOS = { dga:'DGA vinculado', dgaTem:'Possui o DGA', sinais:'Sinalizações', quantidade:'Unidades representadas', nome:'Nome', sigla:'Sigla', tipo:'Tipo', paiId:'Setor superior', status:'Situação', responsavel:'Responsável', contato:'Contato', competencias:'Competências', entregas:'Entregas', orcamento:'Orçamento anual', custoMensal:'Custo mensal', servidores:'Servidores', comissionados:'Cargos comissionados', impacto:'Impacto', impactoDescricao:'Descrição do impacto', positivos:'Pontos positivos', negativos:'Pontos negativos', layout:'Disposição dos subordinados', colunas:'Colunas', ordem:'Ordem' };
 const ESTRUTURAIS = ['paiId','layout','colunas','ordem','nome','tipo','status','dx','dy'];
 function alterar(s, campo, valor, silencioso){
   valor = String(valor ?? '');
@@ -830,7 +849,7 @@ function alterar(s, campo, valor, silencioso){
   if (!silencioso && ROTULOS[campo]) {
     let txt = ROTULOS[campo] + ' alterado';
     if (campo === 'paiId') txt = `Subordinado a ${porId.get(valor) ? porId.get(valor).nome : '(raiz)'}`;
-    else if (['nome','sigla','tipo','status','responsavel','impacto','servidores','comissionados','orcamento','custoMensal'].includes(campo)) txt += `: ${antes || '—'} → ${valor || '—'}`;
+    else if (['dga','dgaTem','nome','sigla','tipo','status','responsavel','impacto','servidores','comissionados','orcamento','custoMensal'].includes(campo)) txt += `: ${antes || '—'} → ${valor || '—'}`;
     registrar(s.id, txt);
   }
   if (ESTRUTURAIS.includes(campo) || campo === 'impacto') indexar();
@@ -1020,6 +1039,7 @@ function corDe(s){
   if (m === 'impacto') return IMPACTO[num(s.impacto)] ? IMPACTO[num(s.impacto)][1] : IMPACTO[0][1];
   if (m === 'status') return STATUS_SETOR[s.status] || '#64748b';
   if (m === 'sinais') { const l = sinaisDe(s); return l.length ? sinalInfo(l[0]).cor : '#cbd5e1'; }
+  if (m === 'dga') { const k = dgaCat(s); return k === 'Não possui DGA' ? '#dc2626' : k === 'Não informado' ? '#cbd5e1' : corDGA(s.dga); }
   return corTipo(s.tipo);
 }
 function cardHTML(s){
@@ -1029,7 +1049,7 @@ function cardHTML(s){
   const ser = num(s.servidores);
   const mk = s._marcas && s._marcas.length ? [...new Set(s._marcas)] : [], qt = num(s.quantidade);
   return `<div class="no ${qt ? 'grupo' : ''} ${estilo} ${s.status === 'Extinto' ? 'extinto' : ''} ${sinaisDe(s).some(k => sinalInfo(k).x) ? 'sin-x' : ''} ${modos.get(s.id) === 'v' ? 'v-mode' : ''} ${s.id === selId ? 'sel' : ''} ${multi.has(s.id) ? 'msel' : ''} ${mk.length ? 'cen-m cen-' + mk[0] : ''}" data-id="${esc(s.id)}" style="--c:${corDe(s)};--d:${Math.min(prof.get(s.id) || 0, 8)};transform:translate(${p.x}px,${p.y}px)" title="${esc(s.nome)}">
-    <div class="no-tipo"><i class="fa-solid ${icTipo(s.tipo)}"></i>${esc(s.tipo)}${s.sigla ? ' · ' + esc(s.sigla) : ''}</div>
+    <div class="no-tipo"><i class="fa-solid ${icTipo(s.tipo)}"></i><span class="nt">${esc(s.tipo)}${s.sigla ? ' · ' + esc(s.sigla) : ''}</span>${dgaPilula(s)}</div>
     <div class="no-nome">${esc(s.nome)}</div>
     ${qt ? `<span class="no-qt" title="${fmtN(qt)} ${rotuloUnid(s)} representadas neste cartão"><b>${fmtN(qt)}</b>${rotuloUnid(s)}</span>` : ''}
     <div class="no-pe"><span class="r">${qt ? '' : s.responsavel ? '<i class="fa-solid fa-user"></i> ' + esc(s.responsavel) : 'Sem responsável'}</span>${ser ? `<span><i class="fa-solid fa-users"></i> ${fmtN(ser)}</span>` : ''}${imp ? `<span class="p" style="background:${IMPACTO[imp][1]}" title="Impacto: ${IMPACTO[imp][0]}"></span>` : ''}${sv !== 'Sem validação' ? `<span class="p" style="background:${STATUS_VAL[sv]};border-radius:2px" title="Validação: ${sv}"></span>` : ''}</div>
@@ -1125,6 +1145,7 @@ function catDe(s, m){
   if (m === 'impacto') return (IMPACTO[num(s.impacto)] || IMPACTO[0])[0];
   if (m === 'status') return s.status || 'Ativo';
   if (m === 'sinais') return sinaisDe(s)[0] || 'Sem sinalização';
+  if (m === 'dga') return dgaCat(s);
   return s.tipo;
 }
 function legPassa(s, m){
@@ -1142,6 +1163,7 @@ function desenharLegenda(){
   else if (m === 'area') it = areas.map(a => [a, nomeCurto(porId.get(a)), corArea(a)]);
   else if (m === 'validacao') it = Object.entries(STATUS_VAL).map(([k, c]) => [k, k, c]);
   else if (m === 'impacto') it = IMPACTO.map(x => [x[0], x[0], x[1]]);
+  else if (m === 'dga') it = [...DGA_CODS.filter(k => cont[k]).map(k => [k, k, corDGA(k), 'fa-id-badge']), ...Object.keys(cont).filter(k => /^DGA/i.test(k) && !DGA_CODS.includes(k)).map(k => [k, k, '#475569', 'fa-id-badge']), ['Possui (símbolo não informado)', 'Possui, sem símbolo', '#475569', 'fa-circle-check'], ['Não possui DGA', 'Não possui DGA', '#dc2626', 'fa-ban'], ['Não informado', 'Não informado', '#cbd5e1', 'fa-minus']].filter(x => cont[x[0]] || x[0] === 'Não informado');
   else if (m === 'sinais') it = [...Object.keys(cont).filter(k => k !== 'Sem sinalização').sort((a, b) => cont[b] - cont[a]).map(k => [k, k, sinalInfo(k).cor, sinalInfo(k).ic]), ['Sem sinalização', 'Sem sinalização', '#cbd5e1', 'fa-minus']];
   else it = Object.entries(STATUS_SETOR).map(([k, c]) => [k, k, c]);
   const chip = (g, k, n, c, ic, qt) => { const on = legF[g].has(k); return `<button type="button" class="lgf-c ${on ? 'on' : ''} ${qt ? '' : 'zero'}" style="--c:${c}" onclick="filtroLeg('${g}',${arg(k)})" title="${qt ? (on ? 'Remover do filtro' : 'Filtrar: ' + esc(n)) : 'Nenhum setor'}">${ic ? `<i class="ic fa-solid ${ic}"></i>` : '<i class="q"></i>'}<span>${esc(n)}</span><em>${qt || 0}</em></button>`; };
@@ -1550,6 +1572,7 @@ function fichaSetor(s){
     <div class="pf-bl">
       <div class="pf-t"><i class="fa-solid fa-user-tie"></i>Titular</div>
       <div class="pf-tit">${s.responsavel ? `<span class="av">${esc(ini(s.responsavel))}</span><div><b>${esc(s.responsavel)}</b><small>Responsável · ${esc(s.tipo)}${s.sigla ? ' ' + esc(s.sigla) : ''}</small></div>` : `<span class="av vz"><i class="fa-solid fa-user"></i></span><div><b class="vz">Sem responsável definido</b><small>Nenhum titular informado</small></div>`}</div>
+      <div class="pf-dga">${s.dga || s.dgaTem ? `<span class="b ${s.dgaTem === 'Não' ? 'nao' : ''}" style="--c:${s.dgaTem === 'Não' ? '#dc2626' : corDGA(s.dga)}"><i class="fa-solid fa-id-badge"></i>${esc(s.dga || 'DGA')}</span><span>${s.dgaTem === 'Não' ? '<b class="n">Não possui</b> este cargo' : s.dgaTem === 'Sim' ? '<b class="s">Possui</b> o cargo' : 'Situação não informada'}${s.dga && dgaValor(s.dga) ? ` · ${fmtRc(dgaValor(s.dga))}/mês` : ''}</span>` : `<span class="b vz"><i class="fa-solid fa-id-badge"></i>DGA</span><span>Não informado${dgaSugerido(s) ? ` · padrão para ${esc(s.tipo)}: ${dgaSugerido(s)}` : ''}</span>`}</div>
       ${cont ? `<div class="pf-ct"><i class="fa-solid ${email ? 'fa-envelope' : 'fa-phone'}"></i>${email ? `<a href="mailto:${esc(cont)}">${esc(cont)}</a>` : esc(cont)}</div>` : ''}
     </div>
     <div class="pf-bl">
@@ -1590,6 +1613,11 @@ const CORPO = {
         <div><span class="rot">Posição entre os pares</span><div style="display:flex;gap:6px"><button class="btn btn-s btn-sm" ${i <= 0 ? 'disabled' : ''} onclick="moverOrdem(${arg(s.id)},-1)"><i class="fa-solid fa-arrow-up"></i>Antes</button><button class="btn btn-s btn-sm" ${i < 0 || i >= irmaos.length - 1 ? 'disabled' : ''} onclick="moverOrdem(${arg(s.id)},1)"><i class="fa-solid fa-arrow-down"></i>Depois</button></div></div>
       </div>
       ${s.tipo === 'Unidades Escolares' || num(s.quantidade) ? `<label><span class="rot">Quantidade de ${rotuloUnid(s)} <small>representadas por este cartão, sem desenhar uma a uma</small></span><input class="campo" data-campo="quantidade" data-num inputmode="numeric" value="${esc(s.quantidade)}" placeholder="ex.: 631"></label>` : ''}
+      <div class="dga-bl"><span class="rot">DGA vinculado <small>cargo em comissão da chefia do setor</small></span>
+        <div class="dga-l"><select class="campo" onchange="definirDGA(${arg(s.id)},'dga',this.value)"><option value="">— Nenhum / não informado —</option>${[...new Set([...DGA_CODS, ...(s.dga && !DGA_CODS.includes(s.dga) ? [s.dga] : [])])].map(c => `<option ${c === s.dga ? 'selected' : ''} value="${esc(c)}">${esc(c)}${dgaValor(c) ? ' · ' + fmtRc(dgaValor(c)) + '/mês' : ''}${c === dgaSugerido(s) ? ' · padrão para ' + esc(s.tipo) : ''}</option>`).join('')}</select>
+          <div class="dga-seg" role="group" aria-label="O setor possui o DGA?">${[['Sim', 'Possui', 'fa-circle-check', '#16a34a'], ['Não', 'Não possui', 'fa-ban', '#dc2626'], ['', 'Não informado', 'fa-minus', '#94a3b8']].map(([v, t, ic, c]) => `<button type="button" class="${(s.dgaTem || '') === v ? 'on' : ''}" style="--c:${c}" onclick="definirDGA(${arg(s.id)},'dgaTem','${v}')"><i class="fa-solid ${ic}"></i>${t}</button>`).join('')}</div></div>
+        ${!s.dga && dgaSugerido(s) ? `<button type="button" class="dga-sug so-edit" onclick="definirDGA(${arg(s.id)},'dga','${dgaSugerido(s)}')"><i class="fa-solid fa-wand-magic-sparkles"></i>Usar o padrão: ${dgaSugerido(s)} para ${esc(s.tipo)}</button>` : ''}
+      </div>
       <div><span class="rot">Sinalizações <small>aparecem no canto do cartão; "DGA excluído" mostra um X</small></span>
         <div class="sin-ch">${(() => { const l = sinaisDe(s), todos = [...Object.keys(SINAIS), ...l.filter(k => !SINAIS[k])]; return todos.map(k => `<button type="button" class="${l.includes(k) ? 'on' : ''}" style="--c:${sinalInfo(k).cor}" onclick="alternarSinal(${arg(s.id)},${arg(k)})"><i class="fa-solid ${l.includes(k) ? sinalInfo(k).ic : 'fa-plus'}"></i>${esc(k)}</button>`).join(''); })()}
           <form class="so-edit" onsubmit="event.preventDefault();addSinalLivre(${arg(s.id)},this.t)"><input name="t" class="campo" placeholder="Outra…" maxlength="40"></form></div></div>
@@ -1829,7 +1857,7 @@ function renderLista(){
   opcoesFiltro('#l-val', 'Toda validação', Object.keys(STATUS_VAL).map(t => [t, t]));
   const q = norm($('#l-busca').value), ft = $('#l-tipo').value, fa = $('#l-area').value, fv = $('#l-val').value;
   const filtro = q || ft || fa || fv;
-  const casa = s => (!q || norm([s.nome, s.sigla, s.responsavel, s.competencias].join(' ')).includes(q)) && (!ft || s.tipo === ft) && (!fa || areaDe.get(s.id) === fa) && (!fv || statusVal(s.id) === fv);
+  const casa = s => (!q || norm([s.nome, s.sigla, s.responsavel, s.competencias, s.dga].join(' ')).includes(q)) && (!ft || s.tipo === ft) && (!fa || areaDe.get(s.id) === fa) && (!fv || statusVal(s.id) === fv);
   let mostrar = null, nCasa = 0;
   if (filtro) { mostrar = new Set(); DB.setores.forEach(s => { if (!casa(s)) return; nCasa++; let x = s, g = 0; while (x && !mostrar.has(x.id) && g++ < 60) { mostrar.add(x.id); x = porId.get(x.paiId); } }); }
   if (!listaAbertos.size && !filtro) raizes().forEach(r => listaAbertos.add(r.id));
@@ -1841,11 +1869,11 @@ function renderLista(){
     const n = filhosDe(s.id).length, ab = filtro || listaAbertos.has(s.id), sv = statusVal(s.id), imp = num(s.impacto), casaQ = filtro && casa(s);
     return `<tr class="${s.id === selId ? 'sel' : ''}" onclick="selecionar(${arg(s.id)})">
       <td><div class="arv" style="padding-left:${d * 20}px;--c:${corTipo(s.tipo)}">${n ? `<button class="tg" onclick="event.stopPropagation();listaAlternar(${arg(s.id)})" title="${ab ? 'Recolher' : 'Abrir'}"><i class="fa-solid fa-chevron-${ab ? 'down' : 'right'}"></i></button>` : '<span style="width:20px"></span>'}<span class="ic"><i class="fa-solid ${icTipo(s.tipo)}"></i></span><span class="nm" style="${filtro && !casaQ ? 'opacity:.55' : ''}">${esc(s.nome)}${num(s.quantidade) ? ` <span class="chip" style="--c:#16a34a">${fmtN(s.quantidade)} ${rotuloUnid(s)}</span>` : ''}</span>${s.sigla ? `<span class="sg">${esc(s.sigla)}</span>` : ''}${n ? `<span class="sg">· ${n}</span>` : ''}</div></td>
-      <td>${esc(s.tipo)}</td><td>${esc(s.responsavel) || '<span style="color:var(--mut2)">—</span>'}</td>
+      <td>${esc(s.tipo)}</td><td>${s.dga || s.dgaTem ? `<span class="chip${s.dgaTem === 'Não' ? ' dga-n' : ''}" style="--c:${s.dgaTem === 'Não' ? '#dc2626' : corDGA(s.dga)}">${esc(s.dga || 'DGA')}${s.dgaTem === 'Não' ? ' · não possui' : ''}</span>` : '<span style="color:var(--mut2)">—</span>'}</td><td>${esc(s.responsavel) || '<span style="color:var(--mut2)">—</span>'}</td>
       <td class="n">${s.servidores ? fmtN(s.servidores) : '—'}</td><td class="n">${s.orcamento ? fmtRc(s.orcamento) : '—'}</td>
       <td>${imp ? `<span class="chip" style="--c:${IMPACTO[imp][1]}">${IMPACTO[imp][0]}</span>` : '<span style="color:var(--mut2)">—</span>'}</td>
       <td><span class="chip" style="--c:${STATUS_VAL[sv]}">${sv}</span></td><td><span class="chip" style="--c:${STATUS_SETOR[s.status] || '#64748b'}">${esc(s.status || 'Ativo')}</span></td></tr>`;
-  }).join('') || `<tr><td colspan="8"><div class="vazio"><i class="fa-solid fa-magnifying-glass"></i>Nenhum setor com esses filtros.</div></td></tr>`;
+  }).join('') || `<tr><td colspan="9"><div class="vazio"><i class="fa-solid fa-magnifying-glass"></i>Nenhum setor com esses filtros.</div></td></tr>`;
 }
 function listaAlternar(id){ listaAbertos.has(id) ? listaAbertos.delete(id) : listaAbertos.add(id); store.set('gaborg_lista_abertos', [...listaAbertos]); renderLista(); }
 function listaAbrirTudo(abrir){ listaAbertos = abrir ? new Set(DB.setores.filter(s => temFilhos(s.id)).map(s => s.id)) : new Set(raizes().map(r => r.id)); store.set('gaborg_lista_abertos', [...listaAbertos]); renderLista(); }
@@ -3091,7 +3119,8 @@ function renderMapasPropostas(){
         <button class="btn btn-s btn-sm" onclick="cenMapa='${esc(p.id)}';aplicarCenario();trocarVista('lista')"><i class="fa-solid fa-list"></i>Lista</button>
         <button class="btn btn-s btn-sm" onclick="abrirComparativo('', ${arg(p.id)})"><i class="fa-solid fa-code-compare"></i>Comparar com a atual</button>
         <button class="btn btn-g btn-sm" onclick="propSel=${arg(p.id)};abaProp('propostas')"><i class="fa-solid fa-list-check"></i>Detalhes e custos</button>
-        ${podeEditarOficial() ? `<button class="btn btn-g btn-sm" onclick="aplicarProposta(${arg(p.id)})" title="Levar as alterações para a estrutura oficial"><i class="fa-solid fa-circle-check"></i>Aplicar à oficial</button>` : ''}</div></div>`; };
+        ${podeEditarOficial() ? `<button class="btn btn-g btn-sm" onclick="aplicarProposta(${arg(p.id)})" title="Levar as alterações para a estrutura oficial"><i class="fa-solid fa-circle-check"></i>Aplicar à oficial</button>` : ''}
+        ${podeExcluirProposta(p) ? `<button class="btn btn-g btn-sm pm-del" onclick="excluirProposta(${arg(p.id)})" title="Excluir esta proposta (a estrutura oficial não é afetada)"><i class="fa-solid fa-trash-can"></i>Excluir</button>` : ''}</div></div>`; };
   return `<div class="pm-intro"><div class="pm-passos">${[['fa-plus', 'Crie uma proposta', 'Ela parte do modelo padrão: a estrutura oficial vigente.'], ['fa-pen-ruler', 'Edite no mapa', 'Crie, mova, renomeie, extinga e sinalize setores. A oficial não muda.'], ['fa-code-compare', 'Compare', 'Veja lado a lado o que mudou e o impacto nos custos.'], ['fa-circle-check', 'Aplique', 'O Administrador ou o Chefe de Gabinete leva a proposta aprovada para a estrutura oficial.']].map(([ic, t, d], i) => `<div><span>${i + 1}</span><i class="fa-solid ${ic}"></i><b>${t}</b><small>${d}</small></div>`).join('')}</div>
       ${pode ? '<button class="btn btn-p" onclick="novaProposta()"><i class="fa-solid fa-plus"></i>Nova proposta</button>' : ''}</div>
     <h4 class="adm-sub">Propostas em andamento <small>${abertas.length}</small></h4>
@@ -3147,7 +3176,7 @@ function detalheProposta(p, base){
           <textarea class="campo" ${ro ? 'disabled' : ''} rows="2" style="margin-top:6px" placeholder="Descrição / justificativa" onchange="editarProp(${arg(p.id)},'descricao',this.value)">${esc(p.descricao)}</textarea></div>
         <div style="display:flex;flex-direction:column;gap:6px;align-items:flex-end">
           <select class="campo" style="width:auto" ${ro ? 'disabled' : ''} onchange="editarProp(${arg(p.id)},'status',this.value)">${Object.keys(STATUS_PROP).map(s => `<option ${s === (p.status || 'Rascunho') ? 'selected' : ''}>${s}</option>`).join('')}</select>
-          <div class="u-acoes"><button class="btn btn-p btn-sm" onclick="verPropostaNoMapa(${arg(p.id)})" title="Ver a estrutura desta proposta no mapa"><i class="fa-solid fa-diagram-project"></i>Ver no mapa</button><button class="btn btn-s btn-sm" onclick="abrirComparativo('', ${arg(p.id)})" title="Comparar com a estrutura atual, lado a lado"><i class="fa-solid fa-code-compare"></i>Comparar</button><button class="btn btn-s btn-sm" onclick="exportarProposta(${arg(p.id)})" title="Exportar comparativo (CSV)"><i class="fa-solid fa-file-csv"></i>CSV</button><button class="btn btn-s btn-sm so-edit" onclick="novaProposta(${arg(p.id)})" title="Duplicar"><i class="fa-regular fa-copy"></i>Duplicar</button>${podeEditarOficial() && p.status !== 'Aplicada' ? `<button class="btn btn-s btn-sm" onclick="aplicarProposta(${arg(p.id)})" title="Aplicar à estrutura oficial"><i class="fa-solid fa-check-double"></i>Aplicar</button>` : ''}<button class="btn btn-perigo btn-sm btn-i so-edit" onclick="excluirProposta(${arg(p.id)})" title="Excluir"><i class="fa-solid fa-trash-can"></i></button></div>
+          <div class="u-acoes"><button class="btn btn-p btn-sm" onclick="verPropostaNoMapa(${arg(p.id)})" title="Ver a estrutura desta proposta no mapa"><i class="fa-solid fa-diagram-project"></i>Ver no mapa</button><button class="btn btn-s btn-sm" onclick="abrirComparativo('', ${arg(p.id)})" title="Comparar com a estrutura atual, lado a lado"><i class="fa-solid fa-code-compare"></i>Comparar</button><button class="btn btn-s btn-sm" onclick="exportarProposta(${arg(p.id)})" title="Exportar comparativo (CSV)"><i class="fa-solid fa-file-csv"></i>CSV</button><button class="btn btn-s btn-sm so-edit" onclick="novaProposta(${arg(p.id)})" title="Duplicar"><i class="fa-regular fa-copy"></i>Duplicar</button>${podeEditarOficial() && p.status !== 'Aplicada' ? `<button class="btn btn-s btn-sm" onclick="aplicarProposta(${arg(p.id)})" title="Aplicar à estrutura oficial"><i class="fa-solid fa-check-double"></i>Aplicar</button>` : ''}${podeExcluirProposta(p) ? '' : '<!--'}<button class="btn btn-perigo btn-sm btn-i" onclick="excluirProposta(${arg(p.id)})" title="Excluir"><i class="fa-solid fa-trash-can"></i></button>${podeExcluirProposta(p) ? '' : '-->'}</div>
         </div>
       </div></div>
     <div class="kpis">
@@ -3183,8 +3212,11 @@ function editarProp(id, campo, valor){
   p[campo] = String(valor); p.atualizadoEm = agora(); p.atualizadoPor = cfg.usuario || ''; enfileirar('propostas', p); salvarLocal();
   if (campo !== 'descricao') renderPropostas();
 }
+const minhaProposta = p => { const q = [cfg.usuario, cfg.login].filter(Boolean).map(x => String(x).trim().toLowerCase()); return !!p && q.includes(String(p.criadoPor || '').trim().toLowerCase()); };
+const podeExcluirProposta = p => !!p && (podeExcluirSec('propostas') || (podeEditarSec('propostas') && minhaProposta(p)));
 async function excluirProposta(id){
-  const p = DB.propostas.find(x => x.id === id); if (!p || somenteLeitura()) return;
+  const p = DB.propostas.find(x => x.id === id); if (!p) return;
+  if (!podeExcluirProposta(p)) return toast(podeEditarSec('propostas') ? 'Você só pode excluir as propostas que criou. Para excluir propostas de outras pessoas é preciso o acesso Completo em Propostas.' : 'Seu perfil não pode excluir propostas.', 'aviso');
   if (!await confirmar('Excluir proposta', `Excluir a proposta <b>${esc(p.nome)}</b>? A estrutura oficial não é afetada.`, 'Excluir', true)) return;
   if (cenMapa === p.id) sairCenario();
   overridesDe(p.id).forEach(o => enfileirar('propSetores', o, true)); DB.propSetores = DB.propSetores.filter(o => o.propostaId !== p.id);
@@ -9469,7 +9501,7 @@ function atualizarEdOficial(){
   const b = $('#of-barra'); if (!b) return;
   b.classList.toggle('hidden', !ed || !['mapa', 'lista'].includes(vistaAtual));
   if (ed) b.innerHTML = `<span class="of-ic"><i class="fa-solid fa-pen-ruler"></i></span><div class="of-t"><b>Editando a estrutura oficial</b><small>É o modelo padrão de todas as propostas: o que mudar aqui vale para todos e passa a ser a base das propostas.</small></div>
-    <span class="of-a"><button class="btn btn-s btn-sm" onclick="trocarVista(vistaAtual === 'lista' ? 'mapa' : 'lista')"><i class="fa-solid ${vistaAtual === 'lista' ? 'fa-sitemap' : 'fa-list'}"></i>${vistaAtual === 'lista' ? 'Mapa' : 'Lista'}</button><button class="btn btn-p btn-sm" onclick="concluirEdOficial()"><i class="fa-solid fa-check"></i>Concluir edição</button></span>`;
+    <span class="of-a"><button class="btn btn-s btn-sm" onclick="dgaEmLote()" title="Vincular o DGA padrão às chefias sem DGA informado"><i class="fa-solid fa-id-badge"></i>DGA padrão</button><button class="btn btn-s btn-sm" onclick="trocarVista(vistaAtual === 'lista' ? 'mapa' : 'lista')"><i class="fa-solid ${vistaAtual === 'lista' ? 'fa-sitemap' : 'fa-list'}"></i>${vistaAtual === 'lista' ? 'Mapa' : 'Lista'}</button><button class="btn btn-p btn-sm" onclick="concluirEdOficial()"><i class="fa-solid fa-check"></i>Concluir edição</button></span>`;
 }
 function editarOficial(){
   if (!podeEditarOficial()) return toast('Somente os perfis Administrador e Chefe de Gabinete editam a estrutura oficial. Para sugerir mudanças, use uma proposta.');
