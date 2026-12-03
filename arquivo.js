@@ -43,7 +43,7 @@
    GABOrg · Organização institucional da SEDUC-MT
    Front-end único. Backend: Google Apps Script + Google Sheets (Codigo.gs)
    ===================================================================== */
-const VERSAO = '1.67.0';
+const VERSAO = '1.68.0';
 const NW = 236, NH = 82, GX = 26, GY = 50, GV = 14, IND = 30;
 
 const TIPOS = {
@@ -1521,9 +1521,9 @@ function selecionar(id){
   if (vistaAtual === 'lista') renderLista();
   renderPainel();
 }
-function fecharPainel(){ selId = ''; $('#painel').classList.remove('aberto'); document.querySelectorAll('.no.sel').forEach(x => x.classList.remove('sel')); if (vistaAtual === 'mapa') desenharArestas(); if (vistaAtual === 'lista') renderLista(); }
+function fecharPainel(){ selId = ''; $('#painel').classList.remove('aberto'); document.body.classList.remove('pn-modal-on'); document.querySelectorAll('.no.sel').forEach(x => x.classList.remove('sel')); if (vistaAtual === 'mapa') desenharArestas(); if (vistaAtual === 'lista') renderLista(); }
 document.addEventListener('keydown', e => {
-  if (e.key === 'Escape' && !document.querySelector('.modal') && !e.target.closest('input,textarea,select')) fecharPainel();
+  if (e.key === 'Escape' && !document.querySelector('.modal') && (!e.target.closest('input,textarea,select') || document.body.classList.contains('pn-modal-on'))) { if (e.target.blur) e.target.blur(); fecharPainel(); }
   if (e.key === '/' && vistaAtual === 'mapa' && !e.target.closest('input,textarea,select')) { e.preventDefault(); $('#m-busca').focus(); }
 });
 
@@ -1559,8 +1559,26 @@ function renderPainel(){
       </div>
       <div class="pn-abas" role="tablist">${ABAS.filter(a => !cenSwap || !['validacoes','vinculos'].includes(a[0])).map(([k, n, ic]) => `<button class="${abaPainel === k ? 'on' : ''}" onclick="abaPainel='${k}';renderPainel()" role="tab"><i class="fa-solid ${ic}"></i>${k === 'dados' && ro ? 'Ficha' : n}${contagem[k] ? `<span class="n">${contagem[k]}</span>` : ''}</button>`).join('')}</div>
     </div>
-    <div class="pn-corpo" id="pn-corpo">${CORPO[cenSwap && CORPO_ABAS_CEN.includes(abaPainel) ? (abaPainel = 'dados') : abaPainel](s)}</div>`;
+    ${!ro ? navModalSetor(s) : ''}
+    <div class="pn-corpo" id="pn-corpo">${CORPO[cenSwap && CORPO_ABAS_CEN.includes(abaPainel) ? (abaPainel = 'dados') : abaPainel](s)}</div>
+    ${!ro ? `<footer class="pm-rod"><span><i class="fa-solid fa-cloud-arrow-up"></i>As alterações são salvas automaticamente ao sair de cada campo.</span><span class="esp"></span>${cenMapa ? `<span class="pm-cen"><i class="fa-solid fa-lightbulb"></i>Proposta: ${esc((DB.propostas.find(x => x.id === cenMapa) || {}).nome || '')}</span>` : '<span class="pm-cen of"><i class="fa-solid fa-pen-ruler"></i>Estrutura oficial</span>'}<button class="btn btn-p" onclick="fecharPainel()"><i class="fa-solid fa-check"></i>Concluir</button></footer>` : ''}`;
   p.classList.add('aberto');
+  p.classList.toggle('pn-modal', !ro); document.body.classList.toggle('pn-modal-on', !ro);
+  let f = $('#pn-fundo'); if (!f) { f = document.createElement('div'); f.id = 'pn-fundo'; f.addEventListener('click', () => fecharPainel()); p.parentNode.insertBefore(f, p); }
+  const c = $('#pn-corpo');
+  if (!ro && c) { if (renderPainel.ult && renderPainel.ult[0] === s.id && renderPainel.ult[1] === abaPainel) c.scrollTop = renderPainel.ult[2] || 0; c.addEventListener('scroll', () => { renderPainel.ult = [s.id, abaPainel, c.scrollTop]; espiarSecaoSetor(); }, { passive:true }); espiarSecaoSetor(); }
+  renderPainel.ult = [s.id, abaPainel, c ? c.scrollTop : 0];
+  if (!ro && !renderPainel.foco) { renderPainel.foco = 1; setTimeout(() => { renderPainel.foco = 0; }, 0); }
+}
+function navModalSetor(s){
+  const ok = secoesSetor(s), pr = progressoSetor(s), cont = { validacoes:(valPorSetor.get(s.id) || []).length, vinculos:DB.vinculos.filter(v => v.origemId === s.id || v.destinoId === s.id).length, historico:DB.historico.filter(h => h.setorId === s.id).length };
+  return `<nav class="pm-nav" id="pm-nav" aria-label="Seções do cadastro">
+    <div class="pm-prog" id="pm-prog"><span>Cadastro <b>${pr.feitos} de ${pr.total}</b></span><span class="bar"><i style="width:${pr.feitos / pr.total * 100}%"></i></span><small>${pr.falta.length ? 'Falta: ' + pr.falta.join(', ') : 'Cadastro completo'}</small></div>
+    <h6>Dados do setor</h6>
+    ${SECOES_SETOR.map(([k, n, ic], i) => `<button type="button" data-sec="${k}" class="${abaPainel === 'dados' && i === 0 ? 'on' : ''} ${ok[k] ? 'ok' : ''}" onclick="irSecaoSetor('${k}')"><span class="n">${i + 1}</span><i class="fa-solid ${ic}"></i><span class="t">${n}</span><i class="fa-solid fa-circle-check ck"></i></button>`).join('')}
+    <h6>Mais informações</h6>
+    ${ABAS.filter(a => a[0] !== 'dados' && (!cenSwap || !['validacoes','vinculos'].includes(a[0]))).map(([k, n, ic]) => `<button type="button" class="ab ${abaPainel === k ? 'on' : ''}" onclick="abaPainel='${k}';renderPainel()"><i class="fa-solid ${ic}"></i><span class="t">${n}</span>${cont[k] ? `<em>${cont[k]}</em>` : ''}</button>`).join('')}
+  </nav>`;
 }
 function fichaSetor(s){
   const pai = s.paiId && porId.get(s.paiId), fil = filhosDe(s.id), comp = linhasDe(s.competencias), ent = linhasDe(s.entregas), sins = sinaisDe(s);
@@ -1590,6 +1608,30 @@ function fichaSetor(s){
     ${ent.length ? `<div class="pf-bl"><div class="pf-t"><i class="fa-solid fa-box-open"></i>Principais entregas <em>${ent.length}</em></div><ul class="pf-ls ent">${ent.map(t => `<li>${esc(t)}</li>`).join('')}</ul></div>` : ''}
     <p class="pf-rod"><i class="fa-regular fa-clock"></i>${s.atualizadoEm ? `Última alteração em ${fmtData(s.atualizadoEm)}${s.atualizadoPor ? ' por ' + esc(s.atualizadoPor) : ''}.` : 'Estrutura original do Decreto nº 2.236/2026.'}</p>`;
 }
+/* seções do cadastro do setor (pop-up de edição, 1.68.0) */
+const SECOES_SETOR = [['ident', 'Identificação', 'fa-id-card'], ['pos', 'Posição na estrutura', 'fa-sitemap'], ['chefia', 'Chefia e cargo', 'fa-user-tie'], ['sinais', 'Sinalizações', 'fa-flag'], ['comp', 'Competências e entregas', 'fa-list-check']];
+function secoesSetor(s){ const t = v => !!String(v || '').trim();
+  return { ident:t(s.nome) && t(s.sigla), pos:true, chefia:t(s.responsavel) && (t(s.dga) || t(s.dgaTem)), sinais:sinaisDe(s).length > 0, comp:t(s.competencias) && t(s.entregas) }; }
+function progressoSetor(s){ const t = v => !!String(v || '').trim(); const it = [['Sigla', t(s.sigla)], ['Responsável', t(s.responsavel)], ['Contato', t(s.contato)], ['DGA', t(s.dga) || t(s.dgaTem)], ['Competências', t(s.competencias)], ['Entregas', t(s.entregas)]];
+  return { feitos:it.filter(x => x[1]).length, total:it.length, falta:it.filter(x => !x[1]).map(x => x[0]) }; }
+function irSecaoSetor(k){
+  if (abaPainel !== 'dados') { abaPainel = 'dados'; renderPainel(); }
+  const c = $('#pn-corpo'), el = $('#fs-' + k); if (!c || !el) return;
+  c.scrollTo({ top:el.offsetTop - c.offsetTop - 8, behavior:semMovimento() ? 'auto' : 'smooth' });
+  el.classList.add('fs-pulso'); setTimeout(() => el.classList.remove('fs-pulso'), 900);
+}
+function atualizarNavSetor(){
+  const s = porId.get(selId), nav = $('#pm-nav'); if (!s || !nav) return; const ok = secoesSetor(s), pr = progressoSetor(s);
+  nav.querySelectorAll('[data-sec]').forEach(b => b.classList.toggle('ok', !!ok[b.dataset.sec]));
+  const g = $('#pm-prog'); if (g) { g.querySelector('b').textContent = pr.feitos + ' de ' + pr.total; g.querySelector('i').style.width = (pr.feitos / pr.total * 100) + '%'; g.querySelector('small').textContent = pr.falta.length ? 'Falta: ' + pr.falta.join(', ') : 'Cadastro completo'; }
+  document.querySelectorAll('#pn-corpo .fs').forEach(f => { const n = f.querySelector('header .n'), k = f.dataset.fs, i = SECOES_SETOR.findIndex(x => x[0] === k) + 1; n.classList.toggle('ok', !!ok[k]); n.innerHTML = ok[k] ? '<i class="fa-solid fa-check"></i>' : i; });
+}
+function espiarSecaoSetor(){
+  const c = $('#pn-corpo'), nav = $('#pm-nav'); if (!c || !nav || abaPainel !== 'dados') return;
+  let at = SECOES_SETOR[0][0]; document.querySelectorAll('#pn-corpo .fs').forEach(f => { if (f.offsetTop - c.offsetTop - 40 <= c.scrollTop) at = f.dataset.fs; });
+  if (c.scrollTop + c.clientHeight >= c.scrollHeight - 4) at = SECOES_SETOR[SECOES_SETOR.length - 1][0];
+  nav.querySelectorAll('[data-sec]').forEach(b => b.classList.toggle('on', b.dataset.sec === at));
+}
 function opcoesSetores(excluir, valor, vazio){
   const ex = excluir || new Set(); let h = vazio !== undefined ? `<option value="">${esc(vazio)}</option>` : '';
   const visit = (s, d) => { if (ex.has(s.id)) return; h += `<option value="${esc(s.id)}" ${s.id === valor ? 'selected' : ''}>${'\u00a0\u00a0'.repeat(d)}${d ? '└ ' : ''}${esc(s.nome)}</option>`; filhosDe(s.id).forEach(k => visit(k, d + 1)); };
@@ -1600,38 +1642,40 @@ const CORPO_ABAS_CEN = ['validacoes','vinculos'];
 const CORPO = {
   dados(s){
     if (somenteLeitura() && !cenMapa) return fichaSetor(s);
-    const irmaos = filhosDe(s.paiId && porId.has(s.paiId) ? s.paiId : ''), i = irmaos.indexOf(s);
-    return `
+    const irmaos = filhosDe(s.paiId && porId.has(s.paiId) ? s.paiId : ''), i = irmaos.indexOf(s), ok = secoesSetor(s);
+    const sec = (k, n, tit, sub, corpo) => `<section class="fs" id="fs-${k}" data-fs="${k}"><header><span class="n ${ok[k] ? 'ok' : ''}">${ok[k] ? '<i class="fa-solid fa-check"></i>' : n}</span><div><h4>${tit}</h4><small>${sub}</small></div></header><div class="fs-c">${corpo}</div></section>`;
+    return sec('ident', 1, 'Identificação', 'Nome, sigla, tipo e situação do setor', `
       <label><span class="rot">Nome do setor</span><input class="campo" data-campo="nome" value="${esc(s.nome)}" maxlength="200"></label>
       <div class="g2">
         <label><span class="rot">Sigla</span><input class="campo" data-campo="sigla" value="${esc(s.sigla)}" maxlength="30"></label>
         <label><span class="rot">Tipo</span>${sel('tipo', Object.keys(TIPOS), s.tipo)}</label>
       </div>
+      <label><span class="rot">Situação</span>${sel('status', Object.keys(STATUS_SETOR), s.status || 'Ativo')}</label>
+      ${s.tipo === 'Unidades Escolares' || num(s.quantidade) ? `<label><span class="rot">Quantidade de ${rotuloUnid(s)} <small>representadas por este cartão, sem desenhar uma a uma</small></span><input class="campo" data-campo="quantidade" data-num inputmode="numeric" value="${esc(s.quantidade)}" placeholder="ex.: 631"></label>` : ''}`)
+    + sec('pos', 2, 'Posição na estrutura', 'A quem o setor responde e a ordem entre os pares', `
       <label><span class="rot">Setor superior <small>a quem responde</small></span><select class="campo" data-campo="paiId">${opcoesSetores(new Set([s.id, ...descendentes(s.id)]), s.paiId, '— Nenhum (nível mais alto) —')}</select></label>
-      <div class="g2">
-        <label><span class="rot">Situação</span>${sel('status', Object.keys(STATUS_SETOR), s.status || 'Ativo')}</label>
-        <div><span class="rot">Posição entre os pares</span><div style="display:flex;gap:6px"><button class="btn btn-s btn-sm" ${i <= 0 ? 'disabled' : ''} onclick="moverOrdem(${arg(s.id)},-1)"><i class="fa-solid fa-arrow-up"></i>Antes</button><button class="btn btn-s btn-sm" ${i < 0 || i >= irmaos.length - 1 ? 'disabled' : ''} onclick="moverOrdem(${arg(s.id)},1)"><i class="fa-solid fa-arrow-down"></i>Depois</button></div></div>
-      </div>
-      ${s.tipo === 'Unidades Escolares' || num(s.quantidade) ? `<label><span class="rot">Quantidade de ${rotuloUnid(s)} <small>representadas por este cartão, sem desenhar uma a uma</small></span><input class="campo" data-campo="quantidade" data-num inputmode="numeric" value="${esc(s.quantidade)}" placeholder="ex.: 631"></label>` : ''}
-      <div class="dga-bl"><span class="rot">DGA vinculado <small>cargo em comissão da chefia do setor</small></span>
-        <div class="dga-l"><select class="campo" onchange="definirDGA(${arg(s.id)},'dga',this.value)"><option value="">— Nenhum / não informado —</option>${[...new Set([...DGA_CODS, ...(s.dga && !DGA_CODS.includes(s.dga) ? [s.dga] : [])])].map(c => `<option ${c === s.dga ? 'selected' : ''} value="${esc(c)}">${esc(c)}${dgaValor(c) ? ' · ' + fmtRc(dgaValor(c)) + '/mês' : ''}${c === dgaSugerido(s) ? ' · padrão para ' + esc(s.tipo) : ''}</option>`).join('')}</select>
-          <div class="dga-seg" role="group" aria-label="O setor possui o DGA?">${[['Sim', 'Possui', 'fa-circle-check', '#16a34a'], ['Não', 'Não possui', 'fa-ban', '#dc2626'], ['', 'Não informado', 'fa-minus', '#94a3b8']].map(([v, t, ic, c]) => `<button type="button" class="${(s.dgaTem || '') === v ? 'on' : ''}" style="--c:${c}" onclick="definirDGA(${arg(s.id)},'dgaTem','${v}')"><i class="fa-solid ${ic}"></i>${t}</button>`).join('')}</div></div>
-        ${!s.dga && dgaSugerido(s) ? `<button type="button" class="dga-sug so-edit" onclick="definirDGA(${arg(s.id)},'dga','${dgaSugerido(s)}')"><i class="fa-solid fa-wand-magic-sparkles"></i>Usar o padrão: ${dgaSugerido(s)} para ${esc(s.tipo)}</button>` : ''}
-      </div>
-      <div><span class="rot">Sinalizações <small>aparecem no canto do cartão; "DGA excluído" mostra um X</small></span>
-        <div class="sin-ch">${(() => { const l = sinaisDe(s), todos = [...Object.keys(SINAIS), ...l.filter(k => !SINAIS[k])]; return todos.map(k => `<button type="button" class="${l.includes(k) ? 'on' : ''}" style="--c:${sinalInfo(k).cor}" onclick="alternarSinal(${arg(s.id)},${arg(k)})"><i class="fa-solid ${l.includes(k) ? sinalInfo(k).ic : 'fa-plus'}"></i>${esc(k)}</button>`).join(''); })()}
-          <form class="so-edit" onsubmit="event.preventDefault();addSinalLivre(${arg(s.id)},this.t)"><input name="t" class="campo" placeholder="Outra…" maxlength="40"></form></div></div>
+      <div><span class="rot">Posição entre os pares</span><div style="display:flex;gap:6px"><button class="btn btn-s btn-sm" ${i <= 0 ? 'disabled' : ''} onclick="moverOrdem(${arg(s.id)},-1)"><i class="fa-solid fa-arrow-up"></i>Antes</button><button class="btn btn-s btn-sm" ${i < 0 || i >= irmaos.length - 1 ? 'disabled' : ''} onclick="moverOrdem(${arg(s.id)},1)"><i class="fa-solid fa-arrow-down"></i>Depois</button></div></div>
+      ${temFilhos(s.id) ? `<div class="g2">
+        <label><span class="rot">Subordinados no mapa</span><select class="campo" data-campo="layout"><option value="" ${!s.layout ? 'selected' : ''}>Automático</option><option value="h" ${s.layout === 'h' ? 'selected' : ''}>Lado a lado</option><option value="v" ${s.layout === 'v' ? 'selected' : ''}>Em lista</option></select></label>
+        <label><span class="rot">Colunas <small>lado a lado</small></span><input class="campo" data-campo="colunas" type="number" min="1" max="20" value="${esc(s.colunas)}" placeholder="6"></label>
+      </div>` : ''}`)
+    + sec('chefia', 3, 'Chefia e cargo', 'Titular, contato e o DGA vinculado', `
       <div class="g2">
         <label><span class="rot">Responsável</span><input class="campo" data-campo="responsavel" value="${esc(s.responsavel)}" placeholder="Nome do titular"></label>
         <label><span class="rot">Contato</span><input class="campo" data-campo="contato" value="${esc(s.contato)}" placeholder="E-mail ou ramal"></label>
       </div>
+      <div class="dga-bl"><span class="rot">DGA vinculado <small>símbolo do cargo e se o setor o possui</small></span>
+        <div class="dga-l"><select class="campo" onchange="definirDGA(${arg(s.id)},'dga',this.value)"><option value="">— Nenhum / não informado —</option>${[...new Set([...DGA_CODS, ...(s.dga && !DGA_CODS.includes(s.dga) ? [s.dga] : [])])].map(c => `<option ${c === s.dga ? 'selected' : ''} value="${esc(c)}">${esc(c)}${dgaValor(c) ? ' · ' + fmtRc(dgaValor(c)) + '/mês' : ''}${c === dgaSugerido(s) ? ' · padrão para ' + esc(s.tipo) : ''}</option>`).join('')}</select>
+          <div class="dga-seg" role="group" aria-label="O setor possui o DGA?">${[['Sim', 'Possui', 'fa-circle-check', '#16a34a'], ['Não', 'Não possui', 'fa-ban', '#dc2626'], ['', 'Não informado', 'fa-minus', '#94a3b8']].map(([v, t, ic, c]) => `<button type="button" class="${(s.dgaTem || '') === v ? 'on' : ''}" style="--c:${c}" onclick="definirDGA(${arg(s.id)},'dgaTem','${v}')"><i class="fa-solid ${ic}"></i>${t}</button>`).join('')}</div></div>
+        ${!s.dga && dgaSugerido(s) ? `<button type="button" class="dga-sug so-edit" onclick="definirDGA(${arg(s.id)},'dga','${dgaSugerido(s)}')"><i class="fa-solid fa-wand-magic-sparkles"></i>Usar o padrão: ${dgaSugerido(s)} para ${esc(s.tipo)}</button>` : ''}
+      </div>`)
+    + sec('sinais', 4, 'Sinalizações', 'Selos no canto do cartão; "DGA excluído" mostra um X', `<div>
+        <div class="sin-ch">${(() => { const l = sinaisDe(s), todos = [...Object.keys(SINAIS), ...l.filter(k => !SINAIS[k])]; return todos.map(k => `<button type="button" class="${l.includes(k) ? 'on' : ''}" style="--c:${sinalInfo(k).cor}" onclick="alternarSinal(${arg(s.id)},${arg(k)})"><i class="fa-solid ${l.includes(k) ? sinalInfo(k).ic : 'fa-plus'}"></i>${esc(k)}</button>`).join(''); })()}
+          <form class="so-edit" onsubmit="event.preventDefault();addSinalLivre(${arg(s.id)},this.t)"><input name="t" class="campo" placeholder="Outra…" maxlength="40"></form></div></div>`)
+    + sec('comp', 5, 'Competências e entregas', 'O que o setor faz e o que entrega, um item por linha', `
       <label><span class="rot">Competências e funções <small>uma por linha</small></span><textarea class="campo" data-campo="competencias" rows="6" placeholder="O que o setor faz, conforme o decreto ou regimento">${esc(s.competencias)}</textarea></label>
-      <label><span class="rot">Principais entregas e produtos</span><textarea class="campo" data-campo="entregas" rows="3" placeholder="Serviços, documentos, programas que o setor entrega">${esc(s.entregas)}</textarea></label>
-      ${temFilhos(s.id) ? `<div class="g2">
-        <label><span class="rot">Subordinados no mapa</span><select class="campo" data-campo="layout"><option value="" ${!s.layout ? 'selected' : ''}>Automático</option><option value="h" ${s.layout === 'h' ? 'selected' : ''}>Lado a lado</option><option value="v" ${s.layout === 'v' ? 'selected' : ''}>Em lista</option></select></label>
-        <label><span class="rot">Colunas <small>lado a lado</small></span><input class="campo" data-campo="colunas" type="number" min="1" max="20" value="${esc(s.colunas)}" placeholder="6"></label>
-      </div>` : ''}
-      <p style="margin:0;font-size:11.5px;color:var(--mut)">${s.atualizadoEm ? `Última alteração em ${fmtData(s.atualizadoEm)}${s.atualizadoPor ? ' por ' + esc(s.atualizadoPor) : ''}.` : 'Estrutura original do Decreto nº 2.236/2026.'}</p>`;
+      <label><span class="rot">Principais entregas e produtos</span><textarea class="campo" data-campo="entregas" rows="3" placeholder="Serviços, documentos, programas que o setor entrega">${esc(s.entregas)}</textarea></label>`)
+    + `<p style="margin:0;font-size:11.5px;color:var(--mut)">${s.atualizadoEm ? `Última alteração em ${fmtData(s.atualizadoEm)}${s.atualizadoPor ? ' por ' + esc(s.atualizadoPor) : ''}.` : 'Estrutura original do Decreto nº 2.236/2026.'}</p>`;
   },
   valores(s){
     return `
@@ -1710,8 +1754,9 @@ $('#painel').addEventListener('change', e => {
   if (c === 'paiId') { s.dx = ''; s.dy = ''; if (v) { abertos.add(v); salvarAbertos(); } }
   alterar(s, c, c === 'nome' ? v.trim() : v);
   if (c === 'nome') $('#pn-nome').textContent = s.nome;
-  if (['tipo','status','paiId','layout'].includes(c)) renderPainel();
+  if (['tipo','status','paiId','layout'].includes(c)) renderPainel(); else atualizarNavSetor();
   if (c === 'quantidade' && vistaAtual === 'mapa') desenharMapa();
+  if (['sigla','responsavel','nome'].includes(c) && vistaAtual === 'mapa') desenharMapa();
   if (['orcamento','custoMensal','servidores','comissionados'].includes(c)) $('#pn-soma').innerHTML = blocoSoma(s);
 });
 
