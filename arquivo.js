@@ -43,7 +43,7 @@
    GABOrg · Organização institucional da SEDUC-MT
    Front-end único. Backend: Google Apps Script + Google Sheets (Codigo.gs)
    ===================================================================== */
-const VERSAO = '1.68.0';
+const VERSAO = '1.71.0';
 const NW = 236, NH = 82, GX = 26, GY = 50, GV = 14, IND = 30;
 
 const TIPOS = {
@@ -124,14 +124,14 @@ const TIPOS_VINCULO = ['Apoio técnico','Supervisão','Fluxo de processos','Cola
 const PALETA_AREA = ['#1e3a8a','#0891b2','#7c3aed','#ea580c','#059669','#db2777','#ca8a04','#4f46e5','#0d9488','#9333ea','#64748b','#be123c'];
 
 const CAMPOS = {
-  setores: ['id','nome','sigla','tipo','paiId','ordem','status','responsavel','contato','competencias','entregas','orcamento','custoMensal','servidores','comissionados','impacto','impactoDescricao','positivos','negativos','layout','colunas','dx','dy','atualizadoEm','atualizadoPor','quantidade','sinais','dga','dgaTem'],
+  setores: ['id','nome','sigla','tipo','paiId','ordem','status','responsavel','contato','competencias','entregas','orcamento','custoMensal','servidores','comissionados','impacto','impactoDescricao','positivos','negativos','layout','colunas','dx','dy','atualizadoEm','atualizadoPor','quantidade','sinais','dga','dgaTem','substitui'],
   validacoes: ['id','setorId','validadorId','status','parecer','solicitadoEm','solicitadoPor','respondidoEm','respondidoPor'],
   vinculos: ['id','origemId','destinoId','tipo','descricao'],
   historico: ['id','setorId','data','usuario','acao'],
   rubricas: ['id','codigo','nome','categoria','valorMensal','encargos','meses','observacao','ativo','atualizadoEm','atualizadoPor','percEfetivo','fonte'],
   despesas: ['id','setorId','rubricaId','descricao','quantidade','valorUnitario','meses','cenario','observacao','atualizadoEm','atualizadoPor','vinculo'],
   propostas: ['id','nome','descricao','status','itens','criadoEm','criadoPor','atualizadoEm','atualizadoPor'],
-  propSetores: ['id','propostaId','setorId','nome','sigla','tipo','paiId','ordem','status','responsavel','contato','competencias','entregas','orcamento','custoMensal','servidores','comissionados','impacto','impactoDescricao','positivos','negativos','layout','colunas','dx','dy','atualizadoEm','atualizadoPor','quantidade','excluido','sinais','dga','dgaTem'],
+  propSetores: ['id','propostaId','setorId','nome','sigla','tipo','paiId','ordem','status','responsavel','contato','competencias','entregas','orcamento','custoMensal','servidores','comissionados','impacto','impactoDescricao','positivos','negativos','layout','colunas','dx','dy','atualizadoEm','atualizadoPor','quantidade','excluido','sinais','dga','dgaTem','substitui'],
   escolas: ['id','codigo','nome','dre','municipio','tipo','localidade','endereco','numero','cep','bairro','telefone','email','latitude','longitude','atualizadoEm','atualizadoPor','alunos','inclusiva','profissionais'],
   obras: ['id','origem','instrumento','codigo','dre','municipio','unidade','escolaCodigo','vinculo','rede','objeto','salas','alunos','empresa','status','valor','execFisica','execFinanceira','situacao','previsao','inaugurar','aptaSpat','aptaSagr','atoGs','dataInauguracao','obsSuob','obsSpat','obsSagr','observacoes','latitude','longitude','atualizadoEm','atualizadoPor'],
   convenios: ['id','municipio','numero','objeto','escolaCodigo','rede','dataAssinatura','dataTermino','valorConcedente','valorContrapartida','valorRepassado','valorExecutado','execFisica','situacaoPrazo','prestacaoContas','situacao','observacoes','responsavel','dataAtualizacao','atualizadoEm','atualizadoPor'],
@@ -691,6 +691,12 @@ async function apagarPerfil(id){
   try { const r = await chamar({ action:'profile_delete', id }, 30000); if (r.status !== 'success') throw new Error(r.message); perfisLista = r.perfis || []; toast('Perfil excluído.'); renderPerfis(); } catch (e) { toast(e.message, 'erro'); }
 }
 
+/* 1.70.0: prioridade da hierarquia — entre setores do mesmo superior, os de nível mais alto vêm primeiro e cada nível ocupa a sua faixa no mapa */
+const NIVEIS_TIPO = { 'Gabinete':1, 'Unidade':2, 'Conselho':2, 'Colegiado':2, 'Câmara':2, 'Comissão':2, 'Secretaria':2, 'Ouvidoria':2, 'Superintendência':3, 'Diretoria':3, 'Diretoria Adjunta':3, 'Coordenadoria':4, 'Núcleo Regional':4, 'Gerência':5, 'Núcleo':6, 'Unidades Escolares':7, 'Outro':8 };
+const ROT_NIVEL = { 1:'Gabinetes', 2:'Unidades e colegiados', 3:'Superintendências e diretorias', 4:'Coordenadorias', 5:'Gerências', 6:'Núcleos', 7:'Unidades escolares', 8:'Outros' };
+const nivelTipo = t => NIVEIS_TIPO[t] || 8;
+let hierPrior = store.get('gaborg_hier', true) !== false;
+function alternarHier(){ hierPrior = !hierPrior; store.set('gaborg_hier', hierPrior); indexar(); atualizarVistaAtual(); toast(hierPrior ? 'Hierarquia priorizada: gabinetes, unidades, superintendências, coordenadorias, gerências e núcleos, cada nível na sua faixa.' : 'Ordem livre: os setores seguem a ordem definida manualmente.'); const b = $('#m-hier'); if (b) b.classList.toggle('on', hierPrior); }
 let porId = new Map(), filhos = new Map(), prof = new Map(), areaDe = new Map(), areas = [], valPorSetor = new Map();
 let abertos = new Set(store.get('gaborg_abertos', []));
 let listaAbertos = new Set(store.get('gaborg_lista_abertos', []));
@@ -700,7 +706,7 @@ function indexar(){
   porId = new Map(DB.setores.map(s => [s.id, s]));
   filhos = new Map([['', []]]);
   DB.setores.forEach(s => { const p = porId.has(s.paiId) && s.paiId !== s.id ? s.paiId : ''; if (!filhos.has(p)) filhos.set(p, []); filhos.get(p).push(s); });
-  filhos.forEach(l => l.sort((a, b) => num(a.ordem) - num(b.ordem) || a.nome.localeCompare(b.nome, 'pt-BR')));
+  filhos.forEach(l => l.sort((a, b) => (hierPrior ? nivelTipo(a.tipo) - nivelTipo(b.tipo) : 0) || num(a.ordem) - num(b.ordem) || a.nome.localeCompare(b.nome, 'pt-BR')));
   prof = new Map(); areaDe = new Map(); areas = [];
   const visit = (s, d, area) => {
     if (prof.has(s.id)) return;
@@ -838,7 +844,7 @@ function registrar(setorId, acao){
   DB.historico.unshift(h); if (DB.historico.length > 3000) DB.historico.length = 3000;
   enfileirar('historico', h);
 }
-const ROTULOS = { dga:'DGA vinculado', dgaTem:'Possui o DGA', sinais:'Sinalizações', quantidade:'Unidades representadas', nome:'Nome', sigla:'Sigla', tipo:'Tipo', paiId:'Setor superior', status:'Situação', responsavel:'Responsável', contato:'Contato', competencias:'Competências', entregas:'Entregas', orcamento:'Orçamento anual', custoMensal:'Custo mensal', servidores:'Servidores', comissionados:'Cargos comissionados', impacto:'Impacto', impactoDescricao:'Descrição do impacto', positivos:'Pontos positivos', negativos:'Pontos negativos', layout:'Disposição dos subordinados', colunas:'Colunas', ordem:'Ordem' };
+const ROTULOS = { substitui:'Fica ao lado de (substitui)', dga:'DGA vinculado', dgaTem:'Possui o DGA', sinais:'Sinalizações', quantidade:'Unidades representadas', nome:'Nome', sigla:'Sigla', tipo:'Tipo', paiId:'Setor superior', status:'Situação', responsavel:'Responsável', contato:'Contato', competencias:'Competências', entregas:'Entregas', orcamento:'Orçamento anual', custoMensal:'Custo mensal', servidores:'Servidores', comissionados:'Cargos comissionados', impacto:'Impacto', impactoDescricao:'Descrição do impacto', positivos:'Pontos positivos', negativos:'Pontos negativos', layout:'Disposição dos subordinados', colunas:'Colunas', ordem:'Ordem' };
 const ESTRUTURAIS = ['paiId','layout','colunas','ordem','nome','tipo','status','dx','dy'];
 function alterar(s, campo, valor, silencioso){
   valor = String(valor ?? '');
@@ -859,33 +865,46 @@ function alterar(s, campo, valor, silencioso){
 /* ===================== LAYOUT DO MAPA ===================== */
 let caixas = new Map(), modos = new Map(), pos = new Map(), visiveis = [], origemRaiz = new Map();
 const temFilhos = id => filhosDe(id).length > 0;
-const filhosVis = id => abertos.has(id) ? filhosDe(id) : [];
+let soAlt = !!store.get('gaborg_soalt', false), soAltSet = null;   // 1.69.0: na proposta, mostrar só os setores alterados (e o caminho até eles)
+const filhosVis = id => abertos.has(id) ? (soAltSet ? filhosDe(id).filter(k => soAltSet.has(k.id)) : filhosDe(id)) : [];
+function calcSoAlt(){
+  soAltSet = null; if (!soAlt || !cenSwap) return;
+  const r = new Set(), anc = new Set(); DB.setores.forEach(x => { if (x._marcas && x._marcas.length) { r.add(x.id); caminho(x.id).forEach(a => { r.add(a.id); anc.add(a.id); }); } });
+  anc.forEach(id => abertos.add(id)); soAltSet = r; calcSoAlt.ctx = new Set([...anc].filter(id => { const x = porId.get(id); return !(x && x._marcas && x._marcas.length); }));
+}
+function alternarSoAlt(){ soAlt = !soAlt; store.set('gaborg_soalt', soAlt); desenharMapa(); atualizarBarraCen(); setTimeout(() => ajustar(true), 60); if (soAlt && soAltSet && soAltSet.size === 0) toast('Esta proposta ainda não alterou nenhum setor.'); }
 function modoDe(s, d){ return s.layout === 'h' || s.layout === 'v' ? s.layout : (d === 0 ? 'h' : 'v'); }
 function medir(s, d){
-  const ks = d > 40 ? [] : filhosVis(s.id), m = modoDe(s, d); modos.set(s.id, m);
+  let ks = d > 40 ? [] : filhosVis(s.id); const m = modoDe(s, d); modos.set(s.id, m);
   const b = { w:NW, h:NH, nx:0, rel:new Map() };
   if (ks.length) {
     ks.forEach(k => medir(k, d + 1));
+    const idsK = new Set(ks.map(k => k.id)), subDe = new Map(); ks.forEach(k => { if (k.substitui && k.substitui !== k.id && idsK.has(k.substitui) && !subDe.has(k.substitui)) subDe.set(k.substitui, k); });
+    const lado = new Set([...subDe.values()].map(k => k.id));
     if (m === 'v') {
       let y = NH + GV + 6, w = NW;
-      ks.forEach(k => { const c = caixas.get(k.id); b.rel.set(k.id, { x:IND, y }); y += c.h + GV + (abertos.has(k.id) && temFilhos(k.id) ? 6 : 0); w = Math.max(w, IND + c.w); });
+      ks.forEach(k => { if (lado.has(k.id)) return; const c = caixas.get(k.id); b.rel.set(k.id, { x:IND, y }); let hh = c.h, ww = IND + c.w;
+        const sb = subDe.get(k.id); if (sb) { const cs = caixas.get(sb.id); b.rel.set(sb.id, { x:IND + c.w + GX, y }); hh = Math.max(hh, cs.h); ww = IND + c.w + GX + cs.w; }
+        y += hh + GV + (abertos.has(k.id) && temFilhos(k.id) ? 6 : 0); w = Math.max(w, ww); });
       b.w = w; b.h = y - GV;
     } else {
-      const folhas = ks.filter(k => !temFilhos(k.id)), ramos = ks.filter(k => temFilhos(k.id));
-      const cf = Math.min(folhas.length, s.layout === 'h' && num(s.colunas) && !ramos.length ? num(s.colunas) : 4) || 1;
-      const gw = folhas.length ? cf * NW + (cf - 1) * GX : 0;
-      const maxC = Math.max(1, num(s.colunas) || 6);
-      const linhas = []; for (let i = 0; i < ramos.length; i += maxC) linhas.push(ramos.slice(i, i + maxC));
-      const lw = linhas.map(l => l.reduce((a, k) => a + caixas.get(k.id).w, 0) + (l.length - 1) * GX);
-      b.w = Math.max(NW, gw, ...lw); b.nx = (b.w - NW) / 2;
+      if (subDe.size) { const o = []; ks.forEach(k => { if (lado.has(k.id)) return; o.push(k); if (subDe.has(k.id)) o.push(subDe.get(k.id)); }); ks = o; }
+      // cada nível hierárquico ocupa a sua faixa (de cima para baixo); dentro dele, primeiro os setores sem subordinados (em grade) e depois os ramos
+      const grupos = []; if (hierPrior) { const g = new Map(); ks.forEach(k => { const n = nivelTipo(k.tipo); if (!g.has(n)) g.set(n, []); g.get(n).push(k); }); [...g.keys()].sort((a, c) => a - c).forEach(n => grupos.push(g.get(n))); } else grupos.push(ks);
+      const maxC = Math.max(1, num(s.colunas) || 6), blocos = grupos.map(gk => { const folhas = gk.filter(k => !temFilhos(k.id) || !abertos.has(k.id)), ramos = gk.filter(k => temFilhos(k.id) && abertos.has(k.id));
+        const cf = Math.min(folhas.length, s.layout === 'h' && num(s.colunas) && !ramos.length ? num(s.colunas) : Math.max(4, Math.min(6, Math.ceil(Math.sqrt(folhas.length * 2))))) || 1;
+        const linhas = []; for (let i = 0; i < ramos.length; i += maxC) linhas.push(ramos.slice(i, i + maxC));
+        return { folhas, cf, gw:folhas.length ? cf * NW + (cf - 1) * GX : 0, linhas, lw:linhas.map(l => l.reduce((a, k) => a + caixas.get(k.id).w, 0) + (l.length - 1) * GX) }; });
+      b.w = Math.max(NW, ...blocos.map(q => Math.max(q.gw, ...q.lw, 0))); b.nx = (b.w - NW) / 2;
       let y = NH + GY;
-      if (folhas.length) {
-        const x0 = (b.w - gw) / 2;
-        folhas.forEach((k, i) => b.rel.set(k.id, { x:x0 + (i % cf) * (NW + GX) - caixas.get(k.id).nx, y:y + Math.floor(i / cf) * (NH + GV + 8) }));
-        y += Math.ceil(folhas.length / cf) * (NH + GV + 8) - GV - 8 + GY;
-      }
-      linhas.forEach((l, i) => { let x = (b.w - lw[i]) / 2, hm = 0; l.forEach(k => { const c = caixas.get(k.id); b.rel.set(k.id, { x, y }); x += c.w + GX; hm = Math.max(hm, c.h); }); y += hm + GY + 10; });
-      b.h = y - GY - 10;
+      blocos.forEach((q, gi) => {
+        if (q.folhas.length) { const x0 = (b.w - q.gw) / 2;
+          q.folhas.forEach((k, i) => b.rel.set(k.id, { x:x0 + (i % q.cf) * (NW + GX) - caixas.get(k.id).nx, y:y + Math.floor(i / q.cf) * (NH + GV + 8) }));
+          y += Math.ceil(q.folhas.length / q.cf) * (NH + GV + 8) - GV - 8 + GY; }
+        q.linhas.forEach((l, i) => { let x = (b.w - q.lw[i]) / 2, hm = 0; l.forEach(k => { const c = caixas.get(k.id); b.rel.set(k.id, { x, y }); x += c.w + GX; hm = Math.max(hm, c.h); }); y += hm + GY + 10; });
+        if (gi < blocos.length - 1 && !q.linhas.length) y += 4;
+      });
+      b.h = y - GY - (blocos.length && blocos[blocos.length - 1].linhas.length ? 10 : 0);
     }
   }
   caixas.set(s.id, b); return b;
@@ -898,13 +917,13 @@ function posicionar(s, ox, oy){
 }
 function calcularLayout(){
   caixas = new Map(); modos = new Map(); origemRaiz = new Map();
-  let x = 0;
-  raizes().forEach(r => { medir(r, 0); origemRaiz.set(r.id, x); x += caixas.get(r.id).w + 140; });
+  let x = 0; calcSoAlt();
+  raizes().filter(r => !soAltSet || !soAltSet.size || soAltSet.has(r.id)).forEach(r => { medir(r, 0); origemRaiz.set(r.id, x); x += caixas.get(r.id).w + 140; });
   reposicionar();
 }
 function reposicionar(){
   pos = new Map(); visiveis = [];
-  raizes().forEach(r => posicionar(r, origemRaiz.get(r.id) || 0, 0));
+  raizes().filter(r => origemRaiz.has(r.id)).forEach(r => posicionar(r, origemRaiz.get(r.id) || 0, 0));
 }
 
 /* ===================== ORGANOGRAMA EM PDF (A1 a A4) ===================== */
@@ -1039,6 +1058,7 @@ function corDe(s){
   if (m === 'impacto') return IMPACTO[num(s.impacto)] ? IMPACTO[num(s.impacto)][1] : IMPACTO[0][1];
   if (m === 'status') return STATUS_SETOR[s.status] || '#64748b';
   if (m === 'sinais') { const l = sinaisDe(s); return l.length ? sinalInfo(l[0]).cor : '#cbd5e1'; }
+  if (m === 'alteracao') { const mk = (s._marcas || [])[0]; return mk && ROT_MARCA[mk] ? ROT_MARCA[mk][1] : '#cbd5e1'; }
   if (m === 'dga') { const k = dgaCat(s); return k === 'Não possui DGA' ? '#dc2626' : k === 'Não informado' ? '#cbd5e1' : corDGA(s.dga); }
   return corTipo(s.tipo);
 }
@@ -1048,7 +1068,7 @@ function cardHTML(s){
   const sv = statusVal(s.id), imp = num(s.impacto);
   const ser = num(s.servidores);
   const mk = s._marcas && s._marcas.length ? [...new Set(s._marcas)] : [], qt = num(s.quantidade);
-  return `<div class="no ${qt ? 'grupo' : ''} ${estilo} ${s.status === 'Extinto' ? 'extinto' : ''} ${sinaisDe(s).some(k => sinalInfo(k).x) ? 'sin-x' : ''} ${modos.get(s.id) === 'v' ? 'v-mode' : ''} ${s.id === selId ? 'sel' : ''} ${multi.has(s.id) ? 'msel' : ''} ${mk.length ? 'cen-m cen-' + mk[0] : ''}" data-id="${esc(s.id)}" style="--c:${corDe(s)};--d:${Math.min(prof.get(s.id) || 0, 8)};transform:translate(${p.x}px,${p.y}px)" title="${esc(s.nome)}">
+  return `<div class="no ${qt ? 'grupo' : ''} ${estilo} ${s.status === 'Extinto' ? 'extinto' : ''} ${sinaisDe(s).some(k => sinalInfo(k).x) ? 'sin-x' : ''} ${modos.get(s.id) === 'v' ? 'v-mode' : ''} ${s.id === selId ? 'sel' : ''} ${multi.has(s.id) ? 'msel' : ''} ${mk.length ? 'cen-m cen-' + mk[0] : ''} ${soAltSet && calcSoAlt.ctx && calcSoAlt.ctx.has(s.id) ? 'alt-ctx' : ''} ${s.substitui && cenSwap ? 'subst' : ''}" data-id="${esc(s.id)}" style="--c:${corDe(s)};--d:${Math.min(prof.get(s.id) || 0, 8)};transform:translate(${p.x}px,${p.y}px)" title="${esc(s.nome)}">
     <div class="no-tipo"><i class="fa-solid ${icTipo(s.tipo)}"></i><span class="nt">${esc(s.tipo)}${s.sigla ? ' · ' + esc(s.sigla) : ''}</span>${dgaPilula(s)}</div>
     <div class="no-nome">${esc(s.nome)}</div>
     ${qt ? `<span class="no-qt" title="${fmtN(qt)} ${rotuloUnid(s)} representadas neste cartão"><b>${fmtN(qt)}</b>${rotuloUnid(s)}</span>` : ''}
@@ -1078,6 +1098,7 @@ function desenharMapaBase(){
 function caminhoAresta(p, c){
   // organograma institucional: ligações ortogonais (ângulos retos), sem curvas
   const a = pos.get(p.id), b = pos.get(c.id), r = v => Math.round(v) + .5;
+  if (c.substitui && pos.has(c.substitui)) { const q = pos.get(c.substitui); if (Math.abs(q.y - b.y) < 2 && b.x > q.x) return `M${q.x + NW},${r(b.y + NH / 2)} H${b.x}`; }
   if (modos.get(p.id) === 'v') {
     const x1 = r(a.x + 16), y1 = a.y + NH, y2 = r(b.y + NH / 2);
     return `M${x1},${y1} V${y2} H${b.x}`;
@@ -1089,7 +1110,7 @@ function desenharArestas(){
   if (cenMapa && !desenharArestas.dentro) { desenharArestas.dentro = true; try { return emCenario(desenharArestas); } finally { desenharArestas.dentro = false; } }
   const ativos = new Set(selId ? [selId, ...caminho(selId).map(s => s.id)] : []);
   let h = '';
-  visiveis.forEach(s => { filhosVis(s.id).forEach(k => { if (pos.has(k.id)) h += `<path d="${caminhoAresta(s, k)}" data-p="${esc(s.id)}" data-f="${esc(k.id)}" class="${ativos.has(k.id) ? 'ativa' : ''}${focoId && vpEl.classList.contains('focando') && elNo.get(k.id)?.classList.contains('rel') && elNo.get(s.id)?.classList.contains('rel') ? ' rel' : ''}"/>`; }); });
+  visiveis.forEach(s => { filhosVis(s.id).forEach(k => { if (pos.has(k.id)) h += `<path d="${caminhoAresta(s, k)}" data-p="${esc(s.id)}" data-f="${esc(k.id)}" class="${k.substitui && pos.has(k.substitui) && Math.abs(pos.get(k.substitui).y - pos.get(k.id).y) < 2 ? 'subst ' : ''}${ativos.has(k.id) ? 'ativa' : ''}${focoId && vpEl.classList.contains('focando') && elNo.get(k.id)?.classList.contains('rel') && elNo.get(s.id)?.classList.contains('rel') ? ' rel' : ''}"/>`; }); });
   DB.vinculos.forEach(v => {
     const a = pos.get(v.origemId), b = pos.get(v.destinoId); if (!a || !b) return;
     const x1 = a.x + NW / 2, y1 = a.y + NH / 2, x2 = b.x + NW / 2, y2 = b.y + NH / 2, my = Math.min(y1, y2) - 80;
@@ -1146,6 +1167,7 @@ function catDe(s, m){
   if (m === 'status') return s.status || 'Ativo';
   if (m === 'sinais') return sinaisDe(s)[0] || 'Sem sinalização';
   if (m === 'dga') return dgaCat(s);
+  if (m === 'alteracao') { const mk = (s._marcas || [])[0]; return mk && ROT_MARCA[mk] ? ROT_MARCA[mk][0] : 'Sem alteração'; }
   return s.tipo;
 }
 function legPassa(s, m){
@@ -1156,13 +1178,14 @@ function legPassa(s, m){
 function desenharLegenda(){
   const m = $('#m-cor').value, L = $('#m-leg'); if (!L) return;
   if (legF.modo !== m) { legF.modo = m; legF.cat.clear(); }
-  const base = DB.setores.filter(x => x.status !== 'Extinto'), cont = {};
+  const base = DB.setores.filter(x => x.status !== 'Extinto' || (cenSwap && (x._marcas || []).length)), cont = {};
   base.forEach(x => { if (m === 'sinais') { const l = sinaisDe(x); (l.length ? l : ['Sem sinalização']).forEach(k => cont[k] = (cont[k] || 0) + 1); } else { const k = catDe(x, m); cont[k] = (cont[k] || 0) + 1; } });
   let it = [];
   if (m === 'tipo') it = Object.keys(TIPOS).filter(t => cont[t]).map(t => [t, t, TIPOS[t].cor, icTipo(t)]);
   else if (m === 'area') it = areas.map(a => [a, nomeCurto(porId.get(a)), corArea(a)]);
   else if (m === 'validacao') it = Object.entries(STATUS_VAL).map(([k, c]) => [k, k, c]);
   else if (m === 'impacto') it = IMPACTO.map(x => [x[0], x[0], x[1]]);
+  else if (m === 'alteracao') it = [...Object.values(ROT_MARCA).map(([n, c]) => [n, n, c, '']).filter(x => cont[x[0]]), ['Sem alteração', 'Sem alteração', '#cbd5e1', '']];
   else if (m === 'dga') it = [...DGA_CODS.filter(k => cont[k]).map(k => [k, k, corDGA(k), 'fa-id-badge']), ...Object.keys(cont).filter(k => /^DGA/i.test(k) && !DGA_CODS.includes(k)).map(k => [k, k, '#475569', 'fa-id-badge']), ['Possui (símbolo não informado)', 'Possui, sem símbolo', '#475569', 'fa-circle-check'], ['Não possui DGA', 'Não possui DGA', '#dc2626', 'fa-ban'], ['Não informado', 'Não informado', '#cbd5e1', 'fa-minus']].filter(x => cont[x[0]] || x[0] === 'Não informado');
   else if (m === 'sinais') it = [...Object.keys(cont).filter(k => k !== 'Sem sinalização').sort((a, b) => cont[b] - cont[a]).map(k => [k, k, sinalInfo(k).cor, sinalInfo(k).ic]), ['Sem sinalização', 'Sem sinalização', '#cbd5e1', 'fa-minus']];
   else it = Object.entries(STATUS_SETOR).map(([k, c]) => [k, k, c]);
@@ -1177,7 +1200,8 @@ function desenharLegenda(){
       <button type="button" class="lgf-i ${legDica ? 'on' : ''}" onclick="legDica=!legDica;desenharLegenda()" title="Como navegar"><i class="fa-solid fa-circle-question"></i></button>
       <button type="button" class="lgf-i" onclick="alternarMapaUI('leg')" title="Esconder a legenda (L)"><i class="fa-solid fa-xmark"></i></button></div>
     <div class="lgf-corpo">
-      ${cenMapa ? `<div class="lgf-sec"><small>Mudanças da proposta</small><div class="lgf-ch">${Object.values(ROT_MARCA).map(([n, c]) => `<span class="lgf-c fixo" style="--c:${c}"><i class="q"></i><span>${esc(n)}</span></span>`).join('')}</div></div>` : ''}
+      ${cenMapa && m !== 'alteracao' ? (() => { const cm = {}; base.forEach(x => (x._marcas || []).slice(0, 1).forEach(k => cm[k] = (cm[k] || 0) + 1)); const ks = Object.keys(ROT_MARCA).filter(k => cm[k]);
+        return `<div class="lgf-sec"><small>Mudanças da proposta <em class="lgf-dc">clique para ver só esse tipo</em></small><div class="lgf-ch">${ks.length ? ks.map(k => `<button type="button" class="lgf-c" style="--c:${ROT_MARCA[k][1]}" onclick="filtrarMarca('${ROT_MARCA[k][0]}')"><i class="ic fa-solid ${IC_MARCA[k]}"></i><span>${ROT_MARCA[k][0]}</span><em>${cm[k]}</em></button>`).join('') : '<span class="lgf-dc">nenhuma mudança ainda</span>'}</div></div>`; })() : ''}
       <div class="lgf-sec"><small>${esc(rotModo.replace(/^Cor:\s*/i, 'Cor por '))}</small><div class="lgf-ch">${it.map(([k, n, c, ic]) => chip('cat', k, n, c, ic, cont[k])).join('')}</div></div>
       ${m === 'sinais' ? '' : `<div class="lgf-sec"><small>Sinalizações</small><div class="lgf-ch">${sinLista.map(k => chip('sin', k, k, sinalInfo(k).cor, sinalInfo(k).ic, sinCont[k])).join('')}</div></div>`}
       ${ativo ? `<div class="lgf-ac"><span><i class="fa-solid fa-circle-info"></i>Os demais setores ficam esmaecidos.</span><button type="button" class="btn btn-p btn-sm" onclick="mostrarFiltradosLeg()"><i class="fa-solid fa-expand"></i>Abrir e enquadrar no mapa</button></div>` : ''}
@@ -1185,6 +1209,7 @@ function desenharLegenda(){
     </div>`;
   aplicarFiltroLeg();
 }
+function filtrarMarca(n){ $('#m-cor').value = 'alteracao'; legF.modo = 'alteracao'; legF.cat = new Set([n]); desenharMapa(); desenharLegenda(); }
 function filtroLeg(g, k){ const S = legF[g]; S.has(k) ? S.delete(k) : S.add(k); desenharLegenda(); }
 function limparFiltroLeg(){ legF.cat.clear(); legF.sin.clear(); desenharLegenda(); }
 function aplicarFiltroLeg(){
@@ -1554,6 +1579,7 @@ function renderPainel(){
         <button class="btn btn-s btn-sm" onclick="irPara(${arg(s.id)})"><i class="fa-solid fa-location-crosshairs"></i>Mostrar no mapa</button>
         ${fil.length ? `<button class="btn btn-s btn-sm" onclick="abrirRamo(${arg(s.id)})"><i class="fa-solid fa-angles-down"></i>Abrir ramo</button><button class="btn btn-s btn-sm" onclick="focarRamo(${arg(s.id)})"><i class="fa-solid fa-expand"></i>Enquadrar</button>` : ''}
         <button class="btn btn-s btn-sm so-edit" onclick="novoSetorEm(${arg(s.id)})"><i class="fa-solid fa-plus"></i>Subordinado</button>
+        ${!ro && dreDoSetor(s) ? `<button class="btn btn-sm pn-repl" onclick="abrirReplicar(${arg(s.id)})" title="Replicar esta alteração nas outras Diretorias Regionais e na Metropolitana"><i class="fa-solid fa-clone"></i>Replicar nas DREs</button>` : ''}
         <button class="btn btn-s btn-sm so-edit" onclick="duplicarSetor(${arg(s.id)})" title="Duplicar setor"><i class="fa-regular fa-copy"></i></button>
         <button class="btn btn-perigo btn-sm so-edit" onclick="excluirSetor(${arg(s.id)})" title="Excluir"><i class="fa-solid fa-trash-can"></i></button>
       </div>
@@ -1608,6 +1634,16 @@ function fichaSetor(s){
     ${ent.length ? `<div class="pf-bl"><div class="pf-t"><i class="fa-solid fa-box-open"></i>Principais entregas <em>${ent.length}</em></div><ul class="pf-ls ent">${ent.map(t => `<li>${esc(t)}</li>`).join('')}</ul></div>` : ''}
     <p class="pf-rod"><i class="fa-regular fa-clock"></i>${s.atualizadoEm ? `Última alteração em ${fmtData(s.atualizadoEm)}${s.atualizadoPor ? ' por ' + esc(s.atualizadoPor) : ''}.` : 'Estrutura original do Decreto nº 2.236/2026.'}</p>`;
 }
+/* substituição na proposta (1.69.0): o setor novo aparece ao lado (à direita) do setor extinto que ele substitui */
+function blocoSubstitui(s){
+  const irm = filhosDe(s.paiId || '').filter(x => x.id !== s.id);
+  if (s.status === 'Extinto') { const sub = DB.setores.find(x => x.substitui === s.id);
+    return `<div class="sb-bl ext"><i class="fa-solid fa-right-left"></i><div><b>${sub ? 'Substituído por ' + esc(sub.nome) : 'Setor extinto nesta proposta'}</b><small>${sub ? 'O substituto aparece à direita deste cartão.' : 'Crie o setor que fica no lugar dele: ele aparece à direita, na mesma linha.'}</small></div>${sub ? `<button type="button" class="btn btn-s btn-sm" onclick="selecionar(${arg(sub.id)})">Abrir substituto</button>` : `<button type="button" class="btn btn-p btn-sm so-edit" onclick="criarSubstituto(${arg(s.id)})"><i class="fa-solid fa-plus"></i>Criar substituto ao lado</button>`}</div>`; }
+  const ext = irm.filter(x => x.status === 'Extinto' && (!DB.setores.some(y => y.substitui === x.id && y.id !== s.id) || x.id === s.substitui));
+  if (!ext.length && !s.substitui) return '';
+  return `<label><span class="rot">Fica ao lado de <small>setor extinto que este substitui; aparece à direita dele</small></span><select class="campo" data-campo="substitui"><option value="">— Posição normal (embaixo / na sequência) —</option>${ext.map(x => `<option value="${esc(x.id)}" ${x.id === s.substitui ? 'selected' : ''}>${esc(x.nome)} (extinto)</option>`).join('')}</select></label>`;
+}
+function criarSubstituto(id){ const x = porId.get(id); if (!x || somenteLeitura()) return; novoSetorEm(x.paiId || ''); const n = porId.get(selId); if (n && n.id !== id && n.substitui !== id) { alterar(n, 'substitui', id); alterar(n, 'tipo', x.tipo, true); desenharMapa(); renderPainel(); } }
 /* seções do cadastro do setor (pop-up de edição, 1.68.0) */
 const SECOES_SETOR = [['ident', 'Identificação', 'fa-id-card'], ['pos', 'Posição na estrutura', 'fa-sitemap'], ['chefia', 'Chefia e cargo', 'fa-user-tie'], ['sinais', 'Sinalizações', 'fa-flag'], ['comp', 'Competências e entregas', 'fa-list-check']];
 function secoesSetor(s){ const t = v => !!String(v || '').trim();
@@ -1652,7 +1688,7 @@ const CORPO = {
       </div>
       <label><span class="rot">Situação</span>${sel('status', Object.keys(STATUS_SETOR), s.status || 'Ativo')}</label>
       ${s.tipo === 'Unidades Escolares' || num(s.quantidade) ? `<label><span class="rot">Quantidade de ${rotuloUnid(s)} <small>representadas por este cartão, sem desenhar uma a uma</small></span><input class="campo" data-campo="quantidade" data-num inputmode="numeric" value="${esc(s.quantidade)}" placeholder="ex.: 631"></label>` : ''}`)
-    + sec('pos', 2, 'Posição na estrutura', 'A quem o setor responde e a ordem entre os pares', `
+    + sec('pos', 2, 'Posição na estrutura', 'A quem o setor responde e a ordem entre os pares', `${avisoHier(s)}${dreDoSetor(s) ? `<div class="rp-dica"><i class="fa-solid fa-clone"></i><div><b>Setor da ${esc(curtoDRE(dreDoSetor(s)))}</b><small>Mudou algo aqui? Replique a mesma alteração nas outras ${listaDREs().length - 1} regionais e na Metropolitana.</small></div><button type="button" class="btn btn-s btn-sm" onclick="abrirReplicar(${arg(s.id)})">Replicar</button></div>` : ''}${cenSwap ? blocoSubstitui(s) : ''}
       <label><span class="rot">Setor superior <small>a quem responde</small></span><select class="campo" data-campo="paiId">${opcoesSetores(new Set([s.id, ...descendentes(s.id)]), s.paiId, '— Nenhum (nível mais alto) —')}</select></label>
       <div><span class="rot">Posição entre os pares</span><div style="display:flex;gap:6px"><button class="btn btn-s btn-sm" ${i <= 0 ? 'disabled' : ''} onclick="moverOrdem(${arg(s.id)},-1)"><i class="fa-solid fa-arrow-up"></i>Antes</button><button class="btn btn-s btn-sm" ${i < 0 || i >= irmaos.length - 1 ? 'disabled' : ''} onclick="moverOrdem(${arg(s.id)},1)"><i class="fa-solid fa-arrow-down"></i>Depois</button></div></div>
       ${temFilhos(s.id) ? `<div class="g2">
@@ -1754,7 +1790,9 @@ $('#painel').addEventListener('change', e => {
   if (c === 'paiId') { s.dx = ''; s.dy = ''; if (v) { abertos.add(v); salvarAbertos(); } }
   alterar(s, c, c === 'nome' ? v.trim() : v);
   if (c === 'nome') $('#pn-nome').textContent = s.nome;
+  if (c === 'tipo' || c === 'paiId') reorganizarAoMudar(s, c);
   if (['tipo','status','paiId','layout'].includes(c)) renderPainel(); else atualizarNavSetor();
+  if (c === 'substitui' && vistaAtual === 'mapa') desenharMapa();
   if (c === 'quantidade' && vistaAtual === 'mapa') desenharMapa();
   if (['sigla','responsavel','nome'].includes(c) && vistaAtual === 'mapa') desenharMapa();
   if (['orcamento','custoMensal','servidores','comissionados'].includes(c)) $('#pn-soma').innerHTML = blocoSoma(s);
@@ -1765,6 +1803,8 @@ function novoSetorEm(paiId){
   const pai = porId.get(paiId);
   const tipoSug = pai ? ({ 'Gabinete':'Superintendência','Superintendência':'Coordenadoria','Coordenadoria':'Núcleo','Diretoria':'Coordenadoria','Diretoria Adjunta':'Coordenadoria' }[pai.tipo] || 'Unidade') : 'Gabinete';
   const s = novoSetor({ id:novoId('s'), nome:'Novo setor', tipo:tipoSug, paiId:pai ? pai.id : '', ordem:String(Math.max(0, ...filhosDe(pai ? pai.id : '').map(k => num(k.ordem))) + 1), status:'Proposto', atualizadoEm:agora(), atualizadoPor:cfg.usuario });
+  if (cenSwap) { const usados = new Set(DB.setores.map(x => x.substitui).filter(Boolean)), ext = filhosDe(pai ? pai.id : '').filter(x => x.status === 'Extinto' && !usados.has(x.id)).sort((a, b) => String(b.atualizadoEm || '').localeCompare(String(a.atualizadoEm || '')))[0];
+    if (ext) { s.substitui = ext.id; s.ordem = ext.ordem; setTimeout(() => toast(`O novo setor ficou ao lado de "${ext.nome}" (extinto), como substituto. Dá para mudar em Posição na estrutura.`), 300); } }
   DB.setores.push(s); indexar(); enfileirar('setores', s); registrar(s.id, 'Setor criado' + (pai ? ' em ' + pai.nome : ''));
   if (pai) { abertos.add(pai.id); salvarAbertos(); }
   selId = s.id; abaPainel = 'dados';
@@ -1798,10 +1838,26 @@ async function excluirSetor(id){
   if (s.paiId) registrar(s.paiId, `Subordinado excluído: ${s.nome}${desc.size ? ` (com ${desc.size} setores)` : ''}`);
   indexar(); fecharPainel(); atualizarVistaAtual(); toast('Setor excluído.');
 }
+/* ao trocar o tipo ou o superior, o setor e os seus pares voltam ao encaixe automático (sem deslocamentos manuais), evitando sobreposições */
+const hierInvertida = s => { const pai = porId.get(s.paiId); return !!(pai && nivelTipo(s.tipo) < nivelTipo(pai.tipo) && nivelTipo(pai.tipo) < 7 && nivelTipo(s.tipo) !== 2); };
+function avisoHier(s){
+  const pai = porId.get(s.paiId), n = nivelTipo(s.tipo);
+  const trilha = `<div class="hq-tr">${[1, 2, 3, 4, 5, 6].map(k => `<span class="${k === n ? 'on' : ''} ${pai && k === nivelTipo(pai.tipo) ? 'pai' : ''}">${ROT_NIVEL[k].replace(' e colegiados', '').replace(' e diretorias', '')}</span>`).join('<i class="fa-solid fa-chevron-right"></i>')}</div>`;
+  return `<div class="hq-bl ${hierInvertida(s) ? 'mal' : ''}"><span class="rot">Nível hierárquico <small>${hierPrior ? 'define a faixa em que o setor aparece entre os pares' : 'hierarquia não priorizada: ordem livre'}</small></span>${trilha}
+    ${hierInvertida(s) ? `<p><i class="fa-solid fa-triangle-exclamation"></i>${esc(s.tipo)} subordinada a ${esc(pai.tipo.toLowerCase())}: o setor superior está num nível abaixo. Confira o tipo ou o setor superior.</p>` : ''}</div>`;
+}
+function reorganizarAoMudar(s, campo){
+  const pares = filhosDe(s.paiId && porId.has(s.paiId) ? s.paiId : ''); let n = 0;
+  [s, ...pares].forEach(x => { if (num(x.dx) || num(x.dy)) { x.dx = ''; x.dy = ''; enfileirar('setores', x); n++; } });
+  indexar(); if (vistaAtual === 'mapa') { desenharMapa(); setTimeout(() => { centralizar(s.id); pulsar(s.id); }, 60); } else atualizarVistaAtual();
+  const pai = porId.get(s.paiId), av = pai && hierPrior && nivelTipo(s.tipo) < nivelTipo(pai.tipo) && nivelTipo(pai.tipo) < 7;
+  toast(av ? `Atenção: ${s.tipo} está subordinada a ${pai.tipo.toLowerCase()} (nível abaixo). A estrutura foi reorganizada, mas confira a hierarquia.` : `Estrutura reorganizada: ${s.tipo} posicionada no seu nível${n ? ', sem sobreposições' : ''}.`, av ? 'aviso' : undefined);
+}
 function moverOrdem(id, d){
   const s = porId.get(id), irm = filhosDe(s.paiId && porId.has(s.paiId) ? s.paiId : '');
   irm.forEach((x, i) => { if (x.ordem !== String(i + 1)) { x.ordem = String(i + 1); enfileirar('setores', x); } });
   const i = irm.indexOf(s), j = i + d; if (j < 0 || j >= irm.length) return;
+  if (hierPrior && nivelTipo(irm[j].tipo) !== nivelTipo(s.tipo)) return toast(`Com a hierarquia priorizada, ${s.tipo.toLowerCase()} só troca de posição com setores do mesmo nível. Para ordem livre, desligue "Hierarquia" na barra do mapa.`, 'aviso');
   const o = irm[j], t = s.ordem; s.ordem = o.ordem; o.ordem = t; enfileirar('setores', o);
   alterar(s, 'ordem', s.ordem, true); renderPainel();
 }
@@ -2395,7 +2451,7 @@ function migrarEscolas(){
   if (somenteLeitura()) return;
   DB.setores.filter(s => s.tipo === 'Unidades Escolares' && s.quantidade === '' && s.status !== 'Extinto').forEach(s => { s.quantidade = ESCOLAS_PADRAO; enfileirar('setores', s); });
 }
-function abrirApp(){
+function abrirApp(){ setTimeout(() => { const b = $('#m-hier'); if (b) b.classList.toggle('on', hierPrior); }, 0);
   indexar(); migrarEscolas();
   if (!store.get('gaborg_abertos', null)) { abertos = new Set(raizes().map(r => r.id)); salvarAbertos(); }
   $('#login').classList.add('hidden'); $('#app').classList.remove('hidden');
@@ -3438,7 +3494,7 @@ function atualizarBarraCen(){
   const emEstrutura = VISTAS_CEN.includes(vistaAtual);
   b.innerHTML = `<span class="cb-mig"><i class="fa-solid fa-lightbulb"></i>Propostas ›</span><span class="cb-t">${vistaAtual === 'lista' ? 'Lista' : 'Mapa'} da proposta ${somenteLeitura() ? '' : '(em edição)'} <b>${esc(p.nome)}</b></span>
     <span class="cb-n">${n('novo') ? `<i style="--t:#16a34a">+${n('novo')} novo(s)</i>` : ''}${n('extinto') ? `<i style="--t:#dc2626">${n('extinto')} extinto(s)</i>` : ''}${n('movido') ? `<i style="--t:#7c3aed">${n('movido')} movido(s)</i>` : ''}${n('renomeado') ? `<i style="--t:#0891b2">${n('renomeado')} renomeado(s)</i>` : ''}${n('editado') ? `<i style="--t:#ca8a04">${n('editado')} editado(s)</i>` : ''}<i style="--t:${d > 0 ? '#dc2626' : '#16a34a'}">${d ? (d > 0 ? '+' : '−') + fmtM0(Math.abs(d)) + '/mês' : 'custo igual'}</i></span>
-    <span class="cb-a"><button class="btn btn-s btn-sm" onclick="abrirComparativo('', ${arg(p.id)})"><i class="fa-solid fa-code-compare"></i>Comparar</button><button class="btn btn-s btn-sm" onclick="trocarVista(vistaAtual === 'lista' ? 'mapa' : 'lista')"><i class="fa-solid ${vistaAtual === 'lista' ? 'fa-sitemap' : 'fa-list'}"></i>${vistaAtual === 'lista' ? 'Mapa' : 'Lista'}</button><button class="btn btn-s btn-sm" onclick="const i=${arg(p.id)};sairCenario(true);propSel=i;trocarVista('propostas');abaProp('propostas')"><i class="fa-solid fa-coins"></i>Detalhes e custos</button><button class="btn btn-p btn-sm" onclick="voltarPropostas()"><i class="fa-solid fa-arrow-left"></i>Voltar às propostas</button></span>`;
+    <span class="cb-a"><button class="btn btn-sm cb-so ${soAlt ? 'on' : ''}" onclick="alternarSoAlt()" title="Mostrar só os setores que a proposta altera, com o caminho até eles"><i class="fa-solid ${soAlt ? 'fa-filter-circle-xmark' : 'fa-filter'}"></i>${soAlt ? 'Mostrar todos' : 'Só alterados'}</button><button class="btn btn-s btn-sm" onclick="abrirComparativo('', ${arg(p.id)})"><i class="fa-solid fa-code-compare"></i>Comparar</button><button class="btn btn-s btn-sm" onclick="trocarVista(vistaAtual === 'lista' ? 'mapa' : 'lista')"><i class="fa-solid ${vistaAtual === 'lista' ? 'fa-sitemap' : 'fa-list'}"></i>${vistaAtual === 'lista' ? 'Mapa' : 'Lista'}</button><button class="btn btn-s btn-sm" onclick="const i=${arg(p.id)};sairCenario(true);propSel=i;trocarVista('propostas');abaProp('propostas')"><i class="fa-solid fa-coins"></i>Detalhes e custos</button><button class="btn btn-p btn-sm" onclick="voltarPropostas()"><i class="fa-solid fa-arrow-left"></i>Voltar às propostas</button></span>`;
 }
 const ROT_MARCA = { novo:['Novo', '#16a34a'], extinto:['Extinto', '#dc2626'], movido:['Movido', '#7c3aed'], renomeado:['Renomeado', '#0891b2'], editado:['Editado', '#ca8a04'], cargo:['Cargo alterado', '#ea580c'] };
 function listaCenario(id){
@@ -3491,7 +3547,8 @@ function escolherCenarioMapa(id){ edOficial = false;
   setTimeout(() => ajustar(true), 40);
 }
 function verPropostaNoMapa(id){ escolherCenarioMapa(id); }
-function marcasHTML(s){ return (s._marcas && s._marcas.length) ? [...new Set(s._marcas)].map(m => `<span class="cen-tag" style="--t:${ROT_MARCA[m][1]}">${ROT_MARCA[m][0]}</span>`).join('') : ''; }
+const IC_MARCA = { novo:'fa-plus', extinto:'fa-xmark', movido:'fa-arrow-right-arrow-left', renomeado:'fa-i-cursor', editado:'fa-pen', cargo:'fa-id-badge' };
+function marcasHTML(s){ return (s._marcas && s._marcas.length) ? [...new Set(s._marcas)].map(m => `<span class="cen-tag" style="--t:${ROT_MARCA[m][1]}"><i class="fa-solid ${IC_MARCA[m] || 'fa-circle'}"></i>${ROT_MARCA[m][0]}</span>`).join('') : ''; }
 function infoCenario(id){
   const lista = listaCenario(cenMapa), m = new Map(lista.map(s => [s.id, s])), s = m.get(id); if (!s) return;
   const linhas = linhasCenario(cenMapa).filter(l => l.setorId === id), real = DB.setores.find(x => x.id === id);
@@ -9468,6 +9525,7 @@ function verificarEstrutura(){
     ['Sem contato', 'fa-phone-slash', '#64748b', s => !String(s.contato || '').trim()],
     ['Validação pendente ou reprovada', 'fa-stamp', '#7c3aed', s => ['Pendente', 'Reprovado'].includes(statusVal(s.id))],
     ['Ainda sem validação', 'fa-hourglass', '#94a3b8', s => statusVal(s.id) === 'Sem validação'],
+    ['Hierarquia invertida (nível acima subordinado a nível abaixo)', 'fa-arrow-up-wide-short', '#b91c1c', s => hierInvertida(s)],
   ];
   const sin = {}; at.forEach(s => sinaisDe(s).forEach(k => (sin[k] = sin[k] || []).push(s)));
   const item = (t, ic, c, l) => `<details class="vf-it ${l.length ? '' : 'ok'}" style="--c:${c}"><summary><i class="ic fa-solid ${ic}"></i>${esc(t)}<em>${l.length ? l.length : 'ok'}</em></summary>${l.length ? `<div class="vf-ls">${l.slice(0, 300).map(s => `<button type="button" onclick="this.closest('.modal').remove();irPara(${arg(s.id)})"><i class="fa-solid ${icTipo(s.tipo)}" style="color:${corTipo(s.tipo)}"></i>${esc(s.nome)}<small>${esc(caminho(s.id).map(nomeCurto).join(' › ') || 'Raiz')}</small></button>`).join('')}</div>` : ''}</details>`;
@@ -9938,4 +9996,91 @@ function rdCriterios(){
     <div><b><i class="fa-solid fa-scale-balanced"></i>Equilíbrio</b><p>Variação (desvio padrão ÷ média) do número de escolas por DRE: quanto menor, mais parecida é a carga entre as regionais.</p></div>
     <div><b><i class="fa-solid fa-map"></i>Unidade de mudança</b><p>O município inteiro muda de DRE. ${Object.keys(rdAtual().exc).length} escola(s) que hoje pertencem a uma DRE diferente da maioria do seu município são mantidas até o município ser movido.</p></div>
   </div>`;
+}
+
+/* ===================== REPLICAR ALTERAÇÕES ENTRE AS DREs (1.71.0) =====================
+   Um setor dentro de uma Diretoria Regional (ou da Metropolitana) é localizado nas outras pelo "caminho" equivalente
+   (tipo + nome sem o nome da regional). A alteração pode ser replicada: criar o setor (com ou sem subordinados),
+   copiar campos (tipo, situação, DGA, sinalizações, competências...) ou extinguir. Respeita o modo atual:
+   na proposta grava só na proposta; na edição da estrutura oficial grava na oficial. */
+const ehDRE = s => !!s && s.tipo === 'Diretoria' && /diretoria\s+(regional|metropolitana)\s+de\s+educa/i.test(s.nome || '') && s.status !== 'Extinto';
+const listaDREs = () => DB.setores.filter(ehDRE).sort((a, b) => (/metropolitana/i.test(a.nome) ? -1 : 0) - (/metropolitana/i.test(b.nome) ? -1 : 0) || a.nome.localeCompare(b.nome, 'pt-BR'));
+const dreDoSetor = s => s ? (ehDRE(s) ? s : caminho(s.id).find(ehDRE) || null) : null;
+const lugarDRE = d => /metropolitana/i.test(d.nome) ? 'Metropolitana' : String(d.nome).replace(/^.*?educa[çc][ãa]o\s+de\s+/i, '').trim();
+const curtoDRE = d => /metropolitana/i.test(d.nome) ? 'Metropolitana' : 'DRE ' + lugarDRE(d);
+function chaveRel(s, dre){
+  const tirar = new Set(norm(lugarDRE(dre)).split(/\s+/).concat(['regional', 'metropolitana', 'de', 'da', 'do', 'das', 'dos', 'e', 'educacao', 'i', 'ii', 'iii']));
+  return s.tipo + '|' + norm(s.nome).split(/\s+/).filter(w => w && !tirar.has(w)).join(' ');
+}
+function caminhoRel(s, dre){ const c = []; let x = s; while (x && x.id !== dre.id) { c.unshift(x); x = porId.get(x.paiId); } return c; }
+function equivalente(s, dreO, dreD){
+  if (s.id === dreO.id) return { alvo:dreD, pai:null };
+  const cam = caminhoRel(s, dreO); let atual = dreD;
+  for (let i = 0; i < cam.length; i++) {
+    const k = chaveRel(cam[i], dreO), fil = filhosDe(atual.id).filter(f => f.status !== 'Extinto' || i === cam.length - 1);
+    let m = fil.find(f => chaveRel(f, dreD) === k);
+    if (!m) { const mt = fil.filter(f => f.tipo === cam[i].tipo); if (mt.length === 1 && (i < cam.length - 1 || cam[i].tipo === 'Diretoria Adjunta')) m = mt[0]; }
+    if (!m) return { alvo:null, pai:i === cam.length - 1 ? atual : null, faltaEm:atual, faltaNivel:i };
+    atual = m;
+  }
+  return { alvo:atual, pai:porId.get(atual.paiId) };
+}
+function nomeParaDRE(nome, dreO, dreD){
+  const o = lugarDRE(dreO), d = lugarDRE(dreD), mO = o === 'Metropolitana', mD = d === 'Metropolitana';
+  let n = String(nome);
+  if (mO && !mD) n = n.replace(/Metropolitana(\s+de\s+Educa[çc][ãa]o)?(\s+I{1,3})?\b/, 'Regional de ' + d).replace(/\s{2,}/g, ' ');
+  else if (!mO && mD) n = n.replace(new RegExp('Regional\\s+de\\s+' + o.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'), 'Metropolitana').replace(new RegExp('\\b(de|do|da)\\s+' + o.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g'), 'da Metropolitana').replace(new RegExp(o.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g'), 'Metropolitana');
+  else if (!mO && !mD) n = n.replace(new RegExp(o.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g'), d);
+  return n;
+}
+const CAMPOS_REPL = [['nome', 'Nome (com o nome da regional ajustado)', 'fa-i-cursor'], ['tipo', 'Tipo', 'fa-shapes'], ['status', 'Situação', 'fa-circle-half-stroke'], ['dga', 'DGA vinculado e se possui', 'fa-id-badge'], ['sinais', 'Sinalizações', 'fa-flag'], ['competencias', 'Competências e funções', 'fa-list-check'], ['entregas', 'Principais entregas', 'fa-box-open'], ['sigla', 'Sigla', 'fa-font']];
+let repl = null;
+function abrirReplicar(id){
+  const s = porId.get(id), dre = dreDoSetor(s); if (!s || !dre) return toast('Este setor não fica dentro de uma Diretoria Regional.', 'aviso');
+  if (somenteLeitura()) return toast('Para replicar, abra o setor no mapa de uma proposta ou na edição da estrutura oficial.', 'aviso');
+  const ehRaiz = s.id === dre.id, novo = !(typeof setoresOficiais === 'function' && cenSwap) ? false : !setoresOficiais().some(x => x.id === s.id);
+  repl = { id, dre:dre.id, acao:ehRaiz ? 'campos' : novo ? 'criar' : 'campos', sub:true, campos:new Set(ehRaiz ? ['dga', 'sinais'] : ['tipo', 'status', 'dga', 'sinais']), alvos:new Set(listaDREs().filter(d => d.id !== dre.id).map(d => d.id)) };
+  const html = `<div id="rp-corpo"></div>`;
+  abrirModal({ titulo:'Replicar nas outras Diretorias Regionais', rotulo:'Replicar', largura:820, html, aoConfirmar: async () => { const n = executarReplicar(); if (!n) throw new Error('Nada a replicar com essas escolhas.'); } });
+  setTimeout(renderReplicar, 0);
+}
+function planoReplicar(){
+  const s = porId.get(repl.id), dreO = porId.get(repl.dre), desc = repl.sub ? [...descendentes(s.id)].map(i => porId.get(i)).filter(x => x && x.status !== 'Extinto') : [];
+  return listaDREs().filter(d => d.id !== dreO.id).map(d => { const e = equivalente(s, dreO, d); let acao = '', det = '';
+    if (repl.acao === 'criar') { if (e.alvo) { acao = 'existe'; det = 'Já existe: ' + e.alvo.nome; } else if (e.pai) { acao = 'cria'; det = 'Cria em ' + e.pai.nome + (desc.length ? ` com ${desc.length} subordinado(s)` : ''); } else { acao = 'falta'; det = 'Não há o setor superior equivalente (' + (e.faltaEm ? e.faltaEm.nome : '') + ')'; } }
+    else if (repl.acao === 'extinguir') { if (e.alvo && e.alvo.status !== 'Extinto') { acao = 'extingue'; det = 'Extingue ' + e.alvo.nome; } else { acao = e.alvo ? 'existe' : 'falta'; det = e.alvo ? 'Já está extinto' : 'Não existe nesta regional'; } }
+    else { if (e.alvo) { const muda = [...repl.campos].filter(c => c === 'nome' ? e.alvo.nome !== nomeParaDRE(s.nome, dreO, d) : c === 'dga' ? (e.alvo.dga || '') !== (s.dga || '') || (e.alvo.dgaTem || '') !== (s.dgaTem || '') : (e.alvo[c] || '') !== (s[c] || ''));
+        acao = muda.length ? 'atualiza' : 'existe'; det = muda.length ? `${e.alvo.nome}: ${muda.map(c => CAMPOS_REPL.find(x => x[0] === c)[1].split(' (')[0].toLowerCase()).join(', ')}` : e.alvo.nome + ' (já igual)'; }
+      else { acao = 'falta'; det = 'Não existe nesta regional' + (e.pai ? ' — use "Criar o setor"' : ''); } }
+    return { d, e, acao, det }; });
+}
+function renderReplicar(){
+  const c = $('#rp-corpo'); if (!c || !repl) return; const s = porId.get(repl.id), dreO = porId.get(repl.dre), P = planoReplicar(), ehRaiz = s.id === dreO.id, nDesc = descendentes(s.id).size;
+  const IC = { cria:['fa-plus', '#16a34a', 'criar'], atualiza:['fa-pen', '#0891b2', 'atualizar'], extingue:['fa-xmark', '#dc2626', 'extinguir'], existe:['fa-equals', '#94a3b8', 'sem mudança'], falta:['fa-circle-exclamation', '#d97706', 'não encontrado'] };
+  const sel = P.filter(p => repl.alvos.has(p.d.id) && ['cria', 'atualiza', 'extingue'].includes(p.acao)).length;
+  c.innerHTML = `<div class="rp-org"><span class="rp-ic"><i class="fa-solid fa-clone"></i></span><div><small>Origem · ${esc(curtoDRE(dreO))}</small><b>${esc(s.nome)}</b><span>${esc(s.tipo)}${s.sigla ? ' · ' + esc(s.sigla) : ''}${!ehRaiz ? ' · em ' + esc(caminhoRel(s, dreO).slice(0, -1).map(x => x.nome).join(' › ') || dreO.nome) : ''}</span></div><em class="${cenSwap ? 'pr' : 'of'}">${cenSwap ? 'Grava só nesta proposta' : 'Grava na estrutura oficial'}</em></div>
+    <div class="rp-p"><b>1. O que replicar</b><div class="rp-acs">${[...(ehRaiz ? [] : [['criar', 'fa-plus', 'Criar o setor', 'cria nas regionais onde não existe']]), ['campos', 'fa-pen', 'Copiar campos', 'atualiza o setor equivalente'], ...(ehRaiz ? [] : [['extinguir', 'fa-xmark', 'Extinguir', 'extingue o equivalente']])].map(([k, ic, t, d]) => `<button type="button" class="${repl.acao === k ? 'on' : ''}" onclick="repl.acao='${k}';renderReplicar()"><i class="fa-solid ${ic}"></i><span><b>${t}</b><small>${d}</small></span></button>`).join('')}</div>
+      ${repl.acao === 'criar' && nDesc ? `<label class="rp-ck"><input type="checkbox" ${repl.sub ? 'checked' : ''} onchange="repl.sub=this.checked;renderReplicar()">Levar também os <b>${nDesc}</b> subordinados</label>` : ''}
+      ${repl.acao === 'campos' ? `<div class="rp-cps">${CAMPOS_REPL.filter(([k]) => !(ehRaiz && ['nome', 'tipo', 'sigla'].includes(k))).map(([k, n, ic]) => `<label class="${repl.campos.has(k) ? 'on' : ''}"><input type="checkbox" ${repl.campos.has(k) ? 'checked' : ''} onchange="this.checked?repl.campos.add('${k}'):repl.campos.delete('${k}');renderReplicar()"><i class="fa-solid ${ic}"></i>${n}</label>`).join('')}</div>` : ''}</div>
+    <div class="rp-p"><div class="rp-ph"><b>2. Em quais regionais</b><span class="esp"></span><button type="button" class="btn btn-g btn-sm" onclick="planoReplicar().forEach(p=>repl.alvos.add(p.d.id));renderReplicar()">Todas</button><button type="button" class="btn btn-g btn-sm" onclick="repl.alvos=new Set(planoReplicar().filter(p=>!/metropolitana/i.test(p.d.nome)).map(p=>p.d.id));renderReplicar()">Só regionais</button><button type="button" class="btn btn-g btn-sm" onclick="repl.alvos=new Set(planoReplicar().filter(p=>/metropolitana/i.test(p.d.nome)).map(p=>p.d.id));renderReplicar()">Só Metropolitana</button><button type="button" class="btn btn-g btn-sm" onclick="repl.alvos.clear();renderReplicar()">Nenhuma</button></div>
+      <div class="rp-ls">${P.map(p => { const [ic, cor, t] = IC[p.acao], on = repl.alvos.has(p.d.id), ok = ['cria', 'atualiza', 'extingue'].includes(p.acao);
+        return `<label class="rp-it ${on ? 'on' : ''} ${ok ? '' : 'nd'}" style="--c:${cor}"><input type="checkbox" ${on ? 'checked' : ''} onchange="this.checked?repl.alvos.add('${p.d.id}'):repl.alvos.delete('${p.d.id}');renderReplicar()"><span class="n"><b>${esc(curtoDRE(p.d))}</b><small>${esc(p.det)}</small></span><em><i class="fa-solid ${ic}"></i>${t}</em></label>`; }).join('')}</div></div>
+    <p class="rp-rs"><i class="fa-solid fa-circle-info"></i>${sel ? `<b>${sel}</b> regional(is) serão alteradas. Tudo fica registrado no histórico de cada setor${cenSwap ? ' e pode ser desfeito excluindo a proposta' : ''}.` : 'Nenhuma regional selecionada terá mudança com essas escolhas.'}</p>`;
+}
+function executarReplicar(){
+  const s = porId.get(repl.id), dreO = porId.get(repl.dre), P = planoReplicar().filter(p => repl.alvos.has(p.d.id)); let n = 0;
+  const clonar = (o, paiId, dreD, ordem) => { const c = novoSetor(Object.assign({}, o, { id:novoId('s'), nome:nomeParaDRE(o.nome, dreO, dreD), paiId, ordem:ordem ?? o.ordem, dx:'', dy:'', substitui:'', responsavel:'', contato:'', status:cenSwap ? 'Proposto' : (o.status === 'Extinto' ? 'Ativo' : o.status), atualizadoEm:agora(), atualizadoPor:cfg.usuario || '' }));
+    delete c._marcas; delete c._paiOrig; DB.setores.push(c); enfileirar('setores', c); registrar(c.id, `Replicado de ${curtoDRE(dreO)} (${o.nome})`); return c; };
+  P.forEach(p => {
+    if (repl.acao === 'criar' && p.acao === 'cria') { const raiz = clonar(s, p.e.pai.id, p.d, String(Math.max(0, ...filhosDe(p.e.pai.id).map(k => num(k.ordem))) + 1)); n++;
+      if (repl.sub) { const mapa = new Map([[s.id, raiz.id]]); const fila = [s]; while (fila.length) { const x = fila.shift(); filhosDe(x.id).filter(k => k.status !== 'Extinto').forEach(k => { const c = clonar(k, mapa.get(x.id), p.d); mapa.set(k.id, c.id); fila.push(k); }); indexar(); } }
+      indexar(); }
+    else if (repl.acao === 'extinguir' && p.acao === 'extingue') { alterar(p.e.alvo, 'status', 'Extinto'); registrar(p.e.alvo.id, `Extinto por replicação de ${curtoDRE(dreO)}`); n++; }
+    else if (repl.acao === 'campos' && p.acao === 'atualiza') { const a = p.e.alvo;
+      repl.campos.forEach(c => { if (c === 'nome') alterar(a, 'nome', nomeParaDRE(s.nome, dreO, p.d)); else if (c === 'dga') { alterar(a, 'dga', s.dga || ''); alterar(a, 'dgaTem', s.dgaTem || ''); } else alterar(a, c, s[c] || ''); });
+      registrar(a.id, `Atualizado por replicação de ${curtoDRE(dreO)}`); n++; }
+  });
+  indexar(); atualizarVistaAtual(); if (selId) renderPainel();
+  if (n) toast(`Alteração replicada em ${n} regional(is).`);
+  return n;
 }
