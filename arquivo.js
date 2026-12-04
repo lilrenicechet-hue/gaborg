@@ -43,7 +43,7 @@
    GABOrg · Organização institucional da SEDUC-MT
    Front-end único. Backend: Google Apps Script + Google Sheets (Codigo.gs)
    ===================================================================== */
-const VERSAO = '1.71.0';
+const VERSAO = '1.72.0';
 const NW = 236, NH = 82, GX = 26, GY = 50, GV = 14, IND = 30;
 
 const TIPOS = {
@@ -851,7 +851,8 @@ function alterar(s, campo, valor, silencioso){
   if (s[campo] === valor) return;
   const antes = s[campo]; s[campo] = valor;
   s.atualizadoEm = agora(); s.atualizadoPor = cfg.usuario || '';
-  enfileirar('setores', s);
+  jProp.campo = { id:s.id, campo, antes:antes ?? '' };
+  enfileirar('setores', s); jProp.campo = null;
   if (!silencioso && ROTULOS[campo]) {
     let txt = ROTULOS[campo] + ' alterado';
     if (campo === 'paiId') txt = `Subordinado a ${porId.get(valor) ? porId.get(valor).nome : '(raiz)'}`;
@@ -1154,9 +1155,12 @@ function zoomPor(f, cx, cy){
 }
 function centralizar(id, anim){
   const p = pos.get(id); if (!p) return;
-  const vp = $('#vp').getBoundingClientRect(), pn = $('#painel').classList.contains('aberto') && window.innerWidth > 820 ? 460 : 0;
+  const vp = $('#vp').getBoundingClientRect(), pe = $('#painel'), ab = pe.classList.contains('aberto') && window.innerWidth > 820;
   const k = Math.max(view.k, .75);
-  view = { k, x:(vp.width - pn) / 2 - (p.x + NW / 2) * k, y:vp.height / 2.6 - (p.y + NH / 2) * k };
+  if (ab && pe.classList.contains('pn-modal')) { // editor à esquerda: o setor fica centralizado na área livre à direita
+    const r = pe.getBoundingClientRect(), x0 = Math.max(0, r.right - vp.left), cx = x0 + (vp.width - x0) / 2;
+    view = { k, x:cx - (p.x + NW / 2) * k, y:vp.height / 2.4 - (p.y + NH / 2) * k };
+  } else view = { k, x:(vp.width - (ab ? 460 : 0)) / 2 - (p.x + NW / 2) * k, y:vp.height / 2.6 - (p.y + NH / 2) * k };
   aplicarView(anim !== false);
 }
 let legF = { modo:'', cat:new Set(), sin:new Set() }, legDica = false, legMini = store.get('gaborg_legmini', window.innerWidth < 820);
@@ -1423,6 +1427,7 @@ function guardarPos(lista){
 }
 function desfazerPos(){
   if (somenteLeitura()) return;
+  if (cenSwap && cenMapa && !desfazerPilha.length) { const L = jLista(cenMapa).filter(e => !e.rev); if (!L.length) return toast('Nada para desfazer nesta proposta.'); return jReverter(L[0].id, true); }
   const ult = desfazerPilha.pop(); if (!ult) return toast('Nada para desfazer.');
   ult.forEach(o => { const s = porId.get(o.id); if (!s) return; s.dx = o.dx; s.dy = o.dy; s.atualizadoEm = agora(); enfileirar('setores', s); });
   desenharMapa(); toast('Movimentação desfeita.');
@@ -1546,7 +1551,7 @@ function selecionar(id){
   if (vistaAtual === 'lista') renderLista();
   renderPainel();
 }
-function fecharPainel(){ selId = ''; $('#painel').classList.remove('aberto'); document.body.classList.remove('pn-modal-on'); document.querySelectorAll('.no.sel').forEach(x => x.classList.remove('sel')); if (vistaAtual === 'mapa') desenharArestas(); if (vistaAtual === 'lista') renderLista(); }
+function fecharPainel(){ selId = ''; $('#painel').classList.remove('aberto'); $('#painel').dataset.modalId = ''; document.body.classList.remove('pn-modal-on'); document.querySelectorAll('.no.sel').forEach(x => x.classList.remove('sel')); if (vistaAtual === 'mapa') desenharArestas(); if (vistaAtual === 'lista') renderLista(); }
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && !document.querySelector('.modal') && (!e.target.closest('input,textarea,select') || document.body.classList.contains('pn-modal-on'))) { if (e.target.blur) e.target.blur(); fecharPainel(); }
   if (e.key === '/' && vistaAtual === 'mapa' && !e.target.closest('input,textarea,select')) { e.preventDefault(); $('#m-busca').focus(); }
@@ -1589,7 +1594,9 @@ function renderPainel(){
     <div class="pn-corpo" id="pn-corpo">${CORPO[cenSwap && CORPO_ABAS_CEN.includes(abaPainel) ? (abaPainel = 'dados') : abaPainel](s)}</div>
     ${!ro ? `<footer class="pm-rod"><span><i class="fa-solid fa-cloud-arrow-up"></i>As alterações são salvas automaticamente ao sair de cada campo.</span><span class="esp"></span>${cenMapa ? `<span class="pm-cen"><i class="fa-solid fa-lightbulb"></i>Proposta: ${esc((DB.propostas.find(x => x.id === cenMapa) || {}).nome || '')}</span>` : '<span class="pm-cen of"><i class="fa-solid fa-pen-ruler"></i>Estrutura oficial</span>'}<button class="btn btn-p" onclick="fecharPainel()"><i class="fa-solid fa-check"></i>Concluir</button></footer>` : ''}`;
   p.classList.add('aberto');
-  p.classList.toggle('pn-modal', !ro); document.body.classList.toggle('pn-modal-on', !ro);
+  const eraModal = p.dataset.modalId; p.classList.toggle('pn-modal', !ro); document.body.classList.toggle('pn-modal-on', !ro);
+  if (!ro && vistaAtual === 'mapa' && window.innerWidth > 820 && eraModal !== s.id) setTimeout(() => { if (selId === s.id) centralizar(s.id); }, 260);
+  p.dataset.modalId = ro ? '' : s.id;
   let f = $('#pn-fundo'); if (!f) { f = document.createElement('div'); f.id = 'pn-fundo'; f.addEventListener('click', () => fecharPainel()); p.parentNode.insertBefore(f, p); }
   const c = $('#pn-corpo');
   if (!ro && c) { if (renderPainel.ult && renderPainel.ult[0] === s.id && renderPainel.ult[1] === abaPainel) c.scrollTop = renderPainel.ult[2] || 0; c.addEventListener('scroll', () => { renderPainel.ult = [s.id, abaPainel, c.scrollTop]; espiarSecaoSetor(); }, { passive:true }); espiarSecaoSetor(); }
@@ -1825,7 +1832,7 @@ async function excluirSetor(id){
     if (!await confirmar('Excluir nesta proposta', `Excluir <b>${esc(s.nome)}</b>${desc.size ? ` e os <b>${desc.size}</b> subordinados` : ''} <b>somente nesta proposta</b>? A estrutura atual não muda. Setores existentes aparecem como extintos no mapa da proposta; setores criados na proposta são removidos.`, 'Excluir na proposta', true)) return;
     const ofic = new Set(setoresOficiais().map(x => x.id));
     [id, ...desc].forEach(i => { const x = porId.get(i); if (!x) return; if (ofic.has(i)) { x.status = 'Extinto'; enfileirar('setores', x, true); } else { DB.setores = DB.setores.filter(y => y.id !== i); enfileirar('setores', x, true); } });
-    indexar(); fecharPainel(); atualizarVistaAtual(); toast('Excluído nesta proposta.'); return;
+    indexar(); fecharPainel(); atualizarVistaAtual(); atualizarBarraCen(); toast('Excluído nesta proposta. Para desfazer: Ctrl+Z ou o botão Histórico na faixa da proposta.'); return;
   }
   if (!await confirmar('Excluir setor', `Excluir <b>${esc(s.nome)}</b>${desc.size ? ` e os <b>${desc.size}</b> setores subordinados a ele` : ''}? As validações e vínculos ligados a eles também serão removidos. Para manter o histórico, prefira mudar a situação para <b>Extinto</b>.`, 'Excluir', true)) return;
   const ids = new Set([id, ...desc]);
@@ -1849,7 +1856,7 @@ function avisoHier(s){
 function reorganizarAoMudar(s, campo){
   const pares = filhosDe(s.paiId && porId.has(s.paiId) ? s.paiId : ''); let n = 0;
   [s, ...pares].forEach(x => { if (num(x.dx) || num(x.dy)) { x.dx = ''; x.dy = ''; enfileirar('setores', x); n++; } });
-  indexar(); if (vistaAtual === 'mapa') { desenharMapa(); setTimeout(() => { centralizar(s.id); pulsar(s.id); }, 60); } else atualizarVistaAtual();
+  indexar(); if (vistaAtual === 'mapa') { desenharMapa(); setTimeout(() => { centralizar(s.id); pulsar(s.id); }, 280); } else atualizarVistaAtual();
   const pai = porId.get(s.paiId), av = pai && hierPrior && nivelTipo(s.tipo) < nivelTipo(pai.tipo) && nivelTipo(pai.tipo) < 7;
   toast(av ? `Atenção: ${s.tipo} está subordinada a ${pai.tipo.toLowerCase()} (nível abaixo). A estrutura foi reorganizada, mas confira a hierarquia.` : `Estrutura reorganizada: ${s.tipo} posicionada no seu nível${n ? ', sem sobreposições' : ''}.`, av ? 'aviso' : undefined);
 }
@@ -3477,6 +3484,7 @@ function remarcarCenario(){
 function salvarOverride(rec, del){
   const p = DB.propostas.find(x => x.id === cenMapa); if (!p || somenteLeitura()) return;
   const of = DBoficial.find(s => s.id === rec.id), key = p.id + '_' + rec.id, ex = DB.propSetores.find(o => o.id === key);
+  if (!jProp.revertendo) jAnotar(p.id, key, rec, ex, !!of);
   const tira = () => { if (ex) { DB.propSetores = DB.propSetores.filter(o => o !== ex); enfileirar('propSetores', ex, true); } };
   const poe = o => { const i = DB.propSetores.findIndex(x => x.id === o.id); if (i >= 0) DB.propSetores[i] = o; else DB.propSetores.push(o); enfileirar('propSetores', o); };
   if (del) { if (of) poe(paraOverride(p.id, Object.assign({}, rec, { status:'Extinto' }), true)); else tira(); }
@@ -3494,7 +3502,7 @@ function atualizarBarraCen(){
   const emEstrutura = VISTAS_CEN.includes(vistaAtual);
   b.innerHTML = `<span class="cb-mig"><i class="fa-solid fa-lightbulb"></i>Propostas ›</span><span class="cb-t">${vistaAtual === 'lista' ? 'Lista' : 'Mapa'} da proposta ${somenteLeitura() ? '' : '(em edição)'} <b>${esc(p.nome)}</b></span>
     <span class="cb-n">${n('novo') ? `<i style="--t:#16a34a">+${n('novo')} novo(s)</i>` : ''}${n('extinto') ? `<i style="--t:#dc2626">${n('extinto')} extinto(s)</i>` : ''}${n('movido') ? `<i style="--t:#7c3aed">${n('movido')} movido(s)</i>` : ''}${n('renomeado') ? `<i style="--t:#0891b2">${n('renomeado')} renomeado(s)</i>` : ''}${n('editado') ? `<i style="--t:#ca8a04">${n('editado')} editado(s)</i>` : ''}<i style="--t:${d > 0 ? '#dc2626' : '#16a34a'}">${d ? (d > 0 ? '+' : '−') + fmtM0(Math.abs(d)) + '/mês' : 'custo igual'}</i></span>
-    <span class="cb-a"><button class="btn btn-sm cb-so ${soAlt ? 'on' : ''}" onclick="alternarSoAlt()" title="Mostrar só os setores que a proposta altera, com o caminho até eles"><i class="fa-solid ${soAlt ? 'fa-filter-circle-xmark' : 'fa-filter'}"></i>${soAlt ? 'Mostrar todos' : 'Só alterados'}</button><button class="btn btn-s btn-sm" onclick="abrirComparativo('', ${arg(p.id)})"><i class="fa-solid fa-code-compare"></i>Comparar</button><button class="btn btn-s btn-sm" onclick="trocarVista(vistaAtual === 'lista' ? 'mapa' : 'lista')"><i class="fa-solid ${vistaAtual === 'lista' ? 'fa-sitemap' : 'fa-list'}"></i>${vistaAtual === 'lista' ? 'Mapa' : 'Lista'}</button><button class="btn btn-s btn-sm" onclick="const i=${arg(p.id)};sairCenario(true);propSel=i;trocarVista('propostas');abaProp('propostas')"><i class="fa-solid fa-coins"></i>Detalhes e custos</button><button class="btn btn-p btn-sm" onclick="voltarPropostas()"><i class="fa-solid fa-arrow-left"></i>Voltar às propostas</button></span>`;
+    <span class="cb-a">${!somenteLeitura() ? `<button class="btn btn-sm cb-hist" onclick="abrirHistProp()" title="Ver e reverter as alterações desta proposta"><i class="fa-solid fa-clock-rotate-left"></i>Histórico <em id="jp-n">${jLista(p.id).filter(e => !e.rev).length}</em></button>` : ''}<button class="btn btn-sm cb-so ${soAlt ? 'on' : ''}" onclick="alternarSoAlt()" title="Mostrar só os setores que a proposta altera, com o caminho até eles"><i class="fa-solid ${soAlt ? 'fa-filter-circle-xmark' : 'fa-filter'}"></i>${soAlt ? 'Mostrar todos' : 'Só alterados'}</button><button class="btn btn-s btn-sm" onclick="abrirComparativo('', ${arg(p.id)})"><i class="fa-solid fa-code-compare"></i>Comparar</button><button class="btn btn-s btn-sm" onclick="trocarVista(vistaAtual === 'lista' ? 'mapa' : 'lista')"><i class="fa-solid ${vistaAtual === 'lista' ? 'fa-sitemap' : 'fa-list'}"></i>${vistaAtual === 'lista' ? 'Mapa' : 'Lista'}</button><button class="btn btn-s btn-sm" onclick="const i=${arg(p.id)};sairCenario(true);propSel=i;trocarVista('propostas');abaProp('propostas')"><i class="fa-solid fa-coins"></i>Detalhes e custos</button><button class="btn btn-p btn-sm" onclick="voltarPropostas()"><i class="fa-solid fa-arrow-left"></i>Voltar às propostas</button></span>`;
 }
 const ROT_MARCA = { novo:['Novo', '#16a34a'], extinto:['Extinto', '#dc2626'], movido:['Movido', '#7c3aed'], renomeado:['Renomeado', '#0891b2'], editado:['Editado', '#ca8a04'], cargo:['Cargo alterado', '#ea580c'] };
 function listaCenario(id){
@@ -10069,6 +10077,7 @@ function renderReplicar(){
 }
 function executarReplicar(){
   const s = porId.get(repl.id), dreO = porId.get(repl.dre), P = planoReplicar().filter(p => repl.alvos.has(p.d.id)); let n = 0;
+  jProp.rotulo = ['replicar', `Replicou “${s.nome}” (${{ criar:'criar', campos:'campos', extinguir:'extinguir' }[repl.acao]}) em ${P.length} regional(is)`];
   const clonar = (o, paiId, dreD, ordem) => { const c = novoSetor(Object.assign({}, o, { id:novoId('s'), nome:nomeParaDRE(o.nome, dreO, dreD), paiId, ordem:ordem ?? o.ordem, dx:'', dy:'', substitui:'', responsavel:'', contato:'', status:cenSwap ? 'Proposto' : (o.status === 'Extinto' ? 'Ativo' : o.status), atualizadoEm:agora(), atualizadoPor:cfg.usuario || '' }));
     delete c._marcas; delete c._paiOrig; DB.setores.push(c); enfileirar('setores', c); registrar(c.id, `Replicado de ${curtoDRE(dreO)} (${o.nome})`); return c; };
   P.forEach(p => {
@@ -10083,4 +10092,80 @@ function executarReplicar(){
   indexar(); atualizarVistaAtual(); if (selId) renderPainel();
   if (n) toast(`Alteração replicada em ${n} regional(is).`);
   return n;
+}
+
+/* ===================== HISTÓRICO DA PROPOSTA COM REVERSÃO (1.72.0) =====================
+   Cada mudança feita no mapa de uma proposta (excluir, criar, mover, renomear, editar campos, replicar...) vira um item do histórico,
+   com o estado anterior de cada setor envolvido. Qualquer item pode ser revertido isoladamente. Fica guardado neste navegador. */
+const jProp = { aberto:null, revertendo:false };
+const jChave = id => 'gaborg_jprop_' + id;
+const jLista = id => { try { return store.get(jChave(id), []) || []; } catch (e) { return []; } };
+const jGravar = (id, L) => { try { store.set(jChave(id), L.slice(0, 150)); } catch (e) { store.set(jChave(id), L.slice(0, 40)); } };
+const copiaRec = o => o ? JSON.parse(JSON.stringify(o)) : null;
+function jAnotar(pid, key, rec, ex, oficial){
+  if (!jProp.aberto) { jProp.aberto = { id:'j' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), pid, em:agora(), por:cfg.usuario || '', itens:[], rotulo:jProp.rotulo || '' };
+    setTimeout(jFechar, 0); }
+  const a = jProp.aberto, fc = jProp.campo && jProp.campo.id === rec.id ? jProp.campo : null;
+  if (a.itens.some(i => i.key === key)) { const it = a.itens.find(i => i.key === key); if (fc && it.antesSetor && !(fc.campo in it.mud)) { it.mud[fc.campo] = 1; it.antesSetor[fc.campo] = fc.antes; } return; }
+  const antesSetor = porIdAntes(rec.id) || {}; const mud = {}; if (fc) { antesSetor[fc.campo] = fc.antes; mud[fc.campo] = 1; }
+  a.itens.push({ key, sid:rec.id, antes:copiaRec(ex), oficial, nome:antesSetor.nome || rec.nome, antesSetor, mud });
+}
+function porIdAntes(id){ const s = porId.get(id); if (!s) return null; const o = {}; ['nome','tipo','status','paiId','sigla','responsavel','dga','dgaTem','sinais'].forEach(k => o[k] = s[k] || ''); return o; }
+function jFechar(){
+  const a = jProp.aberto; jProp.aberto = null; jProp.rotulo = ''; if (!a || !a.itens.length) return;
+  a.itens.forEach(i => { const d = DB.propSetores.find(o => o.id === i.key); i.depois = d ? { status:d.status || '', excluido:d.excluido || '', nome:d.nome || '', paiId:d.paiId || '', tipo:d.tipo || '' } : null; });
+  a.desc = jDescrever(a); const L = jLista(a.pid); L.unshift(a); jGravar(a.pid, L);
+  const b = $('#jp-n'); if (b) b.textContent = L.filter(e => !e.rev).length;
+}
+function jDescrever(a){
+  const ext = a.itens.filter(i => i.depois && i.depois.status === 'Extinto' && !(i.antes && i.antes.status === 'Extinto') && !(i.mud && !i.mud.status && i.antesSetor && i.antesSetor.status === 'Extinto' && i.antes)), novos = a.itens.filter(i => !i.oficial && !i.antes && i.depois), rem = a.itens.filter(i => !i.oficial && i.antes && !i.depois);
+  const nm = l => l.slice(0, 2).map(i => '“' + i.nome + '”').join(', ') + (l.length > 2 ? ` e mais ${l.length - 2}` : '');
+  if (a.rotulo) return a.rotulo;
+  if (ext.length || rem.length) return ['excluir', `Excluiu ${nm([...ext, ...rem])}`];
+  if (novos.length) return ['criar', `Criou ${nm(novos)}`];
+  const i = a.itens[0], s = porId.get(i.sid), A = i.antesSetor || {};
+  if (s) { const ch = Object.keys(i.mud || {}).length ? Object.keys(i.mud) : ['nome','tipo','status','paiId','sigla','responsavel','dga','dgaTem','sinais'].filter(k => String(A[k] || '') !== String(s[k] || ''));
+    if (ch.includes('paiId')) return ['mover', `Moveu “${A.nome || s.nome}” para ${(porId.get(s.paiId) || {}).nome || 'a raiz'}`];
+    if (ch.includes('nome')) return ['renomear', `Renomeou “${A.nome}” para “${s.nome}”`];
+    if (ch.length) return ['editar', `Alterou ${ch.map(k => (ROTULOS[k] || k).toLowerCase()).join(', ')} de “${s.nome}”${a.itens.length > 1 ? ` (+${a.itens.length - 1} setor(es))` : ''}`]; }
+  return ['editar', `Alterou ${nm(a.itens)}`];
+}
+function jReverter(eid, semConfirmar){
+  const p = DB.propostas.find(x => x.id === cenMapa); if (!p) return; const L = jLista(p.id), e = L.find(x => x.id === eid); if (!e || e.rev) return;
+  const depois = L.slice(0, L.indexOf(e)).filter(x => !x.rev && x.itens.some(i => e.itens.some(j => j.key === i.key)));
+  const go = () => {
+    jProp.revertendo = true;
+    try { e.itens.forEach(i => { const atual = DB.propSetores.find(o => o.id === i.key);
+        if (i.antes) { const o = copiaRec(i.antes); const k = DB.propSetores.findIndex(x => x.id === o.id); if (k >= 0) DB.propSetores[k] = o; else DB.propSetores.push(o); enfileirar('propSetores', o); }
+        else if (atual) { DB.propSetores = DB.propSetores.filter(o => o !== atual); enfileirar('propSetores', atual, true); } });
+      p.atualizadoEm = agora(); p.atualizadoPor = cfg.usuario || ''; enfileirar('propostas', p);
+    } finally { jProp.revertendo = false; }
+    e.rev = { em:agora(), por:cfg.usuario || '' }; depois.forEach(x => { if (x.itens.every(i => e.itens.some(j => j.key === i.key))) x.rev = { em:agora(), por:cfg.usuario || '', junto:true }; });
+    jGravar(p.id, L);
+    const sel = selId; fecharPainel(); aplicarCenario(); remarcarCenario(); atualizarVistaAtual(); atualizarBarraCen();
+    if (sel && porId.get(sel)) selecionar(sel);
+    if ($('#jp-lista')) renderHistProp();
+    toast('Revertido: ' + (e.desc ? e.desc[1] : 'alteração') + '.');
+  };
+  if (semConfirmar && !depois.length) return go();
+  confirmar('Reverter alteração', `Desfazer <b>${esc(e.desc ? e.desc[1] : 'esta alteração')}</b>?${depois.length ? `<br><br><span style="color:#b45309"><i class="fa-solid fa-triangle-exclamation"></i> ${depois.length} alteração(ões) feita(s) depois mexeram nos mesmos setores e também voltarão ao estado anterior.</span>` : ''}`).then(ok => { if (ok) go(); });
+}
+const JIC = { excluir:['fa-trash-can', '#dc2626'], criar:['fa-plus', '#16a34a'], mover:['fa-arrow-right-arrow-left', '#7c3aed'], renomear:['fa-i-cursor', '#0891b2'], editar:['fa-pen', '#ca8a04'], replicar:['fa-clone', '#7c3aed'] };
+let jpFiltro = '';
+function abrirHistProp(){
+  const p = DB.propostas.find(x => x.id === cenMapa); if (!p) return;
+  abrirModal({ titulo:'Histórico de alterações da proposta', rotulo:'Fechar', semCancelar:true, largura:720, html:`<div class="jp-top"><span><b>${esc(p.nome)}</b><small>Reverta qualquer alteração individualmente. As mais recentes ficam no topo.</small></span><div class="seg jp-f">${[['', 'Todas'], ['excluir', 'Exclusões'], ['criar', 'Criações'], ['editar', 'Edições']].map(([k, n]) => `<button type="button" data-f="${k}" class="${jpFiltro === k ? 'on' : ''}" onclick="jpFiltro='${k}';renderHistProp()">${n}</button>`).join('')}</div></div><div id="jp-lista"></div>` });
+  setTimeout(renderHistProp, 0);
+}
+function renderHistProp(){
+  const el = $('#jp-lista'); if (!el) return; const L = jLista(cenMapa);
+  document.querySelectorAll('.jp-f button').forEach(b => b.classList.toggle('on', b.dataset.f === jpFiltro));
+  const F = L.filter(e => !jpFiltro || (e.desc && (e.desc[0] === jpFiltro || (jpFiltro === 'editar' && ['editar', 'renomear', 'mover'].includes(e.desc[0])))));
+  if (!F.length) { el.innerHTML = `<div class="vazio" style="padding:28px"><i class="fa-solid fa-clock-rotate-left"></i>${L.length ? 'Nenhuma alteração desse tipo.' : 'Ainda não há alterações registradas nesta proposta neste navegador. A partir de agora, cada mudança feita no mapa da proposta aparece aqui e pode ser revertida.'}</div>`; return; }
+  const dia = d => { const x = new Date(d), h = new Date(); return x.toDateString() === h.toDateString() ? 'Hoje' : x.toLocaleDateString('pt-BR', { day:'2-digit', month:'short', year:'numeric' }); };
+  let ult = '';
+  el.innerHTML = F.map(e => { const [ic, cor] = JIC[(e.desc || [])[0]] || JIC.editar, d = dia(e.em), cab = d !== ult ? `<h6 class="jp-d">${d}</h6>` : ''; ult = d;
+    return cab + `<div class="jp-it ${e.rev ? 'rev' : ''}" style="--c:${cor}"><span class="jp-ic"><i class="fa-solid ${ic}"></i></span><div class="jp-tx"><b>${esc(e.desc ? e.desc[1] : 'Alteração')}</b><small>${new Date(e.em).toLocaleTimeString('pt-BR', { hour:'2-digit', minute:'2-digit' })}${e.por ? ' · ' + esc(e.por) : ''} · ${e.itens.length} setor(es)${e.rev ? ` · <em>revertida${e.rev.junto ? ' junto com outra' : ''}</em>` : ''}</small>
+      ${e.itens.length > 1 ? `<details><summary>ver setores</summary><ul>${e.itens.slice(0, 40).map(i => `<li>${esc(i.nome || '')}</li>`).join('')}${e.itens.length > 40 ? `<li>… e mais ${e.itens.length - 40}</li>` : ''}</ul></details>` : ''}</div>
+      ${e.rev ? '<span class="jp-ok"><i class="fa-solid fa-rotate-left"></i>revertida</span>' : `<button type="button" class="btn btn-s btn-sm" onclick="jReverter('${e.id}')"><i class="fa-solid fa-rotate-left"></i>Reverter</button>`}</div>`; }).join('');
 }
