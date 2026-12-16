@@ -43,7 +43,7 @@
    GABOrg · Organização institucional da SEDUC-MT
    Front-end único. Backend: Google Apps Script + Google Sheets (Codigo.gs)
    ===================================================================== */
-const VERSAO = '1.72.0';
+const VERSAO = '1.73.0';
 const NW = 236, NH = 82, GX = 26, GY = 50, GV = 14, IND = 30;
 
 const TIPOS = {
@@ -9716,8 +9716,8 @@ function rdLeitura(A, C){
 
 /* ---------- operações ---------- */
 function rdGarantir(){ if (!rd.cen) rd.cen = rdAtual(); return rd.cen; }
-function rdMudar(fn, msg){ const c = rdGarantir(); rd.hist.push(rdCopia(c)); if (rd.hist.length > 40) rd.hist.shift(); fn(c); c.alterado = true; if (msg) toast(msg); renderRedre(); }
-function rdDesfazer(){ if (!rd.hist.length) return; rd.cen = rd.hist.pop(); renderRedre(); }
+function rdMudar(fn, msg){ const c = rdGarantir(), antes = new Set(Object.keys(c.dres)); rd.hist.push(rdCopia(c)); if (rd.hist.length > 60) rd.hist.shift(); rd.fut = []; fn(c); c.alterado = true; Object.keys(c.dres).forEach(k => { if (!antes.has(k)) rd.novos.add(k); }); if (msg) toast(msg); renderRedre(); }
+function rdDesfazer(){ if (!rd.hist.length) return toast('Nada para desfazer.'); rd.fut.push(rdCopia(rdGarantir())); rd.cen = rd.hist.pop(); renderRedre(); }
 const rdMaisPerto = (c, m, excluir) => Object.keys(c.dres).filter(k => k !== excluir).map(k => [k, rdPt(c, k)]).filter(([, p]) => p).sort((a, b) => kmEntre([m.lat, m.lng], a[1]) - kmEntre([m.lat, m.lng], b[1]))[0];
 function rdMoverMun(mk, k){ const c = rdGarantir(); if (c.atrib[mk] === k) return; const B = rdBase(), m = B.mun.get(mk);
   rdMudar(c => { c.atrib[mk] = k; m.esc.forEach(e => delete c.exc[e.codigo]); }, `${m.nome} passou para ${c.dres[k].nome}.`); fecharModalRd(); }
@@ -9778,6 +9778,7 @@ function rdMunicipio(mk){
     <div class="rr-tps">${Object.entries(tp).map(([g, n]) => `<span>${iconeTipoSVG(g, CORES_TIPO[g], 14)}${esc(g)} ${n}</span>`).join('')}</div>
     <p class="rot" style="margin:12px 0 6px">Mover o município para</p>
     <div class="rr-op">${op.map(([x, km], i) => `<button type="button" class="${x === k ? 'on' : ''}" ${x === k || !pode ? 'disabled' : ''} onclick="rdMoverMun(${arg(mk)},${arg(x)})" style="--c:${c.dres[x].cor}"><i class="pt"></i><span>${esc(c.dres[x].nome)}${i === 0 ? ' <em>mais perto</em>' : ''}</span><small>${fmtKm(km)} · ~${fmtHoras(km)}</small>${x === k ? '<b>atual</b>' : ''}</button>`).join('')}</div>
+    ${m.dre !== k ? `<button type="button" class="btn btn-sm rr-orig" style="margin-top:10px;margin-right:6px" onclick="rdRestMun([${arg(mk)}])"><i class="fa-solid fa-clock-rotate-left"></i>Voltar à DRE original (${esc(nomeDRE(m.dre))})</button>` : ''}
     ${pode ? `<button type="button" class="btn btn-s btn-sm" style="margin-top:10px" onclick="fecharModalRd();rdCriar(${arg(mk)})"><i class="fa-solid fa-plus"></i>Criar uma nova DRE com sede em ${esc(m.nome)}</button>` : '<p class="s" style="font-size:12px;color:var(--mut)">Este município é sede de DRE e não pode ser movido.</p>'}` });
   setTimeout(() => { const md = [...document.querySelectorAll('.modal')].pop(); if (md) md.classList.add('rr-mod'); }, 0);
 }
@@ -9786,7 +9787,7 @@ function rdMunicipio(mk){
 const rdSalvos = () => (DB.parametros || []).filter(p => /^rdc_/.test(p.id) && p.valor).map(p => { try { return Object.assign(JSON.parse(p.valor), { id:p.id }); } catch (e) { return null; } }).filter(Boolean).sort((a, b) => String(b.atualizadoEm).localeCompare(String(a.atualizadoEm)));
 function rdAbrir(id){
   if (rd.cen && rd.cen.alterado && !confirm('Há mudanças não salvas neste cenário. Abrir outro mesmo assim?')) { renderRedre(); return; }
-  rd.hist = []; rd.sel.clear(); rd.foco = '';
+  rd.hist = []; rd.fut = []; rd.sel.clear(); rd.foco = ''; rd.fillAnt = null;
   if (!id) rd.cen = rdAtual(); else { const s = rdSalvos().find(x => x.id === id); if (!s) return; const c = rdCopia(s); delete c.alterado; const B = rdBase(); B.mun.forEach(m => { if (!c.dres[c.atrib[m.k]]) c.atrib[m.k] = rdMaisPerto(c, m)[0]; }); c.exc = c.exc || {}; rd.cen = c; }
   renderRedre();
 }
@@ -9843,34 +9844,50 @@ function rdMapaSVG(C){
   const dreF = mk => c.atrib[mk] || '';
   const mesh = topojson.mesh(MALHA_MT, G.obj, (a, b) => a !== b && dreF(chaveMun(a.properties.nome)) !== dreF(chaveMun(b.properties.nome)));
   const muda = new Set(rdMudancas(c).filter(x => x.tipo === 'mudou').map(x => x.m.k));
-  const mun = G.feats.map(f => { const k = dreF(f.mk), d = c.dres[k], cor = d ? d.cor : '#cbd5e1', op = foco ? (k === foco ? .55 : .08) : .38, m = B.mun.get(f.mk);
-    return `<path class="rr-m${muda.has(f.mk) ? ' mv' : ''}" data-m="${esc(f.mk)}" d="${f.d}" fill="${cor}" fill-opacity="${op}"><title>${esc(f.nome)} · ${esc(d ? d.nome : 'sem escola estadual')}${m ? ` · ${m.esc.length} escola(s)` : ''}</title></path>`; }).join('');
+  const mun = G.feats.map(f => { const k = dreF(f.mk), d = c.dres[k], cor = d ? d.cor : '#cbd5e1', mk = rd.sel.has(k), op = foco ? (k === foco ? .58 : .08) : mk ? .66 : .4, m = B.mun.get(f.mk);
+    return `<path class="rr-m${muda.has(f.mk) ? ' mv' : ''}${mk ? ' mk' : ''}" data-m="${esc(f.mk)}" data-k="${esc(k)}" data-f="${cor}" d="${f.d}" fill="${cor}" fill-opacity="${op}"><title>${esc(f.nome)} · ${esc(d ? d.nome : 'sem escola estadual')}${m ? ` · ${m.esc.length} escola(s)` : ''}</title></path>`; }).join('');
+  let orig = '';
+  if (rd.orig) { const A0 = rdAtual(); const m0 = topojson.mesh(MALHA_MT, G.obj, (a, b) => a !== b && (A0.atrib[chaveMun(a.properties.nome)] || '') !== (A0.atrib[chaveMun(b.properties.nome)] || '')); orig = `<path d="${G.pathMesh(m0)}" class="rr-orig-l"/>`; }
+  const lig = rd.lig ? [...B.mun.values()].map(m => { const k = c.atrib[m.k], p = rdPt(c, k), d = c.dres[k]; if (!p || !d || (foco && k !== foco)) return ''; const [x1, y1] = G.P(m.lat, m.lng), [x2, y2] = G.P(p[0], p[1]); return `<line x1="${f1(x1)}" y1="${f1(y1)}" x2="${f1(x2)}" y2="${f1(y2)}" stroke="${d.cor}" class="rr-lig"/>`; }).join('') : '';
   const esc2 = rd.esc ? B.E.map(e => { const k = rdDreEsc(c, e), d = c.dres[k]; if (!d) return ''; const [x, y] = G.P(e.latitude, e.longitude); return `<circle cx="${f1(x)}" cy="${f1(y)}" r="${num(e.alunos) > 1000 ? 3.4 : num(e.alunos) > 400 ? 2.6 : 2}" fill="${d.cor}" fill-opacity="${foco && k !== foco ? .15 : .95}" stroke="#fff" stroke-width=".5"/>`; }).join('') : '';
-  const sedes = C.A.map(x => { if (!x.pt) return ''; const [sx, sy] = G.P(x.pt[0], x.pt[1]), fz = foco && x.k !== foco;
-    return `<g class="rr-sd${fz ? ' fz' : ''}" data-k="${esc(x.k)}" transform="translate(${f1(sx)},${f1(sy)})"><circle r="13" fill="${x.cor}" stroke="#fff" stroke-width="2.5"/><text y="4" text-anchor="middle" class="n">${x.n}</text><text y="27" text-anchor="middle" class="l">${esc(x.nome.replace(/^DRE\s+/i, ''))}</text></g>`; }).join('');
+  const sedes = rd.sedes ? C.A.map(x => { if (!x.pt) return ''; const [sx, sy] = G.P(x.pt[0], x.pt[1]), fz = foco && x.k !== foco;
+    return `<g class="rr-sd${fz ? ' fz' : ''}${rd.sel.has(x.k) ? ' mk' : ''}" data-k="${esc(x.k)}" transform="translate(${f1(sx)},${f1(sy)})"><g class="sc"><circle r="13" fill="${x.cor}" stroke="#fff" stroke-width="2.5"/><text y="4" text-anchor="middle" class="n">${x.n}</text><text y="27" text-anchor="middle" class="l">${esc(x.nome.replace(/^DRE\s+/i, ''))}</text></g></g>`; }).join('') : '';
   const nomes = rd.nomes ? G.feats.map(f => { const m = B.mun.get(f.mk); if (!m) return ''; const [x, y] = G.P(m.lat, m.lng); return `<text x="${f1(x)}" y="${f1(y - 5)}" class="rr-nm" text-anchor="middle">${esc(f.nome)}</text>`; }).join('') : '';
   const vb = rd.vb || [-10, -10, G.W + 20, G.H + 20];
   return `<svg id="rr-svg" viewBox="${vb.map(f1).join(' ')}" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg">
-    <path d="${G.contorno}" class="rr-ct"/>${mun}<path d="${G.pathMesh(mesh)}" class="rr-lim"/><path d="${G.contorno}" class="rr-ct2"/>${esc2}${nomes}${sedes}</svg>`;
+    <path d="${G.contorno}" class="rr-ct"/>${mun}${orig}<path d="${G.pathMesh(mesh)}" class="rr-lim"/><path d="${G.contorno}" class="rr-ct2"/>${lig}${esc2}${nomes}${sedes}</svg>`;
 }
 function rdMapaEventos(){
   const svg = $('#rr-svg'); if (!svg) return; const G = rdGeo();
-  let arr = null, mov = false;
+  let arr = null, mov = false, pint = null;
   const pt = e => { const r = svg.getBoundingClientRect(), vb = svg.viewBox.baseVal, k = Math.max(vb.width / r.width, vb.height / r.height), ox = (r.width * k - vb.width) / 2, oy = (r.height * k - vb.height) / 2; return [vb.x + (e.clientX - r.left) * k - ox, vb.y + (e.clientY - r.top) * k - oy, k]; };
   const aplicar = () => { svg.setAttribute('viewBox', rd.vb.map(v => v.toFixed(1)).join(' ')); };
+  const pode = mk => { const c = rd.cen; return rdBase().mun.has(mk) && !Object.values(c.dres).some(d => d.sede === mk && c.atrib[mk] !== rd.pincel); };
+  const pinta = p => { if (!p || !pint || pint.has(p.dataset.m) || !pode(p.dataset.m) || rd.cen.atrib[p.dataset.m] === rd.pincel) return; pint.add(p.dataset.m); const d = rd.cen.dres[rd.pincel]; p.setAttribute('fill', d.cor); p.setAttribute('fill-opacity', .7); p.classList.add('flash'); };
   svg.addEventListener('wheel', e => { e.preventDefault(); const vb = svg.viewBox.baseVal, [x, y] = pt(e), f = e.deltaY > 0 ? 1.15 : 1 / 1.15, w = Math.min(G.W + 20, Math.max(120, vb.width * f)), h = w * vb.height / vb.width, q = w / vb.width;
     rd.vb = [x - (x - vb.x) * q, y - (y - vb.y) * q, w, h]; aplicar(); }, { passive:false });
-  svg.addEventListener('pointerdown', e => { arr = { x:e.clientX, y:e.clientY, vb:[...(rd.vb || [svg.viewBox.baseVal.x, svg.viewBox.baseVal.y, svg.viewBox.baseVal.width, svg.viewBox.baseVal.height])] }; mov = false; });
-  svg.addEventListener('pointermove', e => { if (!arr) return; const dx = e.clientX - arr.x, dy = e.clientY - arr.y; if (!mov && Math.hypot(dx, dy) < 5) return; mov = true; svg.setPointerCapture(e.pointerId);
+  svg.addEventListener('pointerdown', e => {
+    if (rd.modo === 'pintar' && rd.pincel && rd.cen.dres[rd.pincel] && e.button === 0 && !rd.espaco) { pint = new Set(); svg.setPointerCapture(e.pointerId); pinta(e.target.closest('.rr-m')); return; }
+    arr = { x:e.clientX, y:e.clientY, vb:[...(rd.vb || [svg.viewBox.baseVal.x, svg.viewBox.baseVal.y, svg.viewBox.baseVal.width, svg.viewBox.baseVal.height])] }; mov = false; });
+  svg.addEventListener('pointermove', e => {
+    if (pint) { const el = document.elementFromPoint(e.clientX, e.clientY); pinta(el && el.closest && el.closest('.rr-m')); return; }
+    if (!arr) return; const dx = e.clientX - arr.x, dy = e.clientY - arr.y; if (!mov && Math.hypot(dx, dy) < 5) return; mov = true; svg.setPointerCapture(e.pointerId);
     const r = svg.getBoundingClientRect(), k = Math.max(arr.vb[2] / r.width, arr.vb[3] / r.height); rd.vb = [arr.vb[0] - dx * k, arr.vb[1] - dy * k, arr.vb[2], arr.vb[3]]; aplicar(); });
-  svg.addEventListener('pointerup', e => { const era = mov; arr = null; if (era) return;
-    const sd = e.target.closest('.rr-sd'); if (sd) { rd.foco = rd.foco === sd.dataset.k ? '' : sd.dataset.k; return renderRedre(); }
-    const p = e.target.closest('.rr-m'); if (p && rdBase().mun.has(p.dataset.m)) rdMunicipio(p.dataset.m); });
+  svg.addEventListener('pointerup', e => {
+    if (pint) { const l = [...pint], k = rd.pincel; pint = null; if (!l.length) return; const B = rdBase();
+      rdMudar(c => { l.forEach(mk => { c.atrib[mk] = k; B.mun.get(mk).esc.forEach(x => delete c.exc[x.codigo]); }); rdLimpar(c); }, `${l.length} município(s) pintado(s) para ${rd.cen.dres[k] ? rd.cen.dres[k].nome : ''}.`); return; }
+    const era = mov; arr = null; if (era) return;
+    const sd = e.target.closest('.rr-sd'), p = e.target.closest('.rr-m');
+    if (rd.modo === 'marcar') { const k = sd ? sd.dataset.k : p && p.dataset.k; if (k && rd.cen.dres[k]) { rd.sel.has(k) ? rd.sel.delete(k) : rd.sel.add(k); renderRedre(); } return; }
+    if (sd) { rd.foco = rd.foco === sd.dataset.k ? '' : sd.dataset.k; return renderRedre(); }
+    if (rd.modo === 'pintar') { if (!rd.pincel) toast('Escolha a DRE do pincel.', 'aviso'); return; }
+    if (p && rdBase().mun.has(p.dataset.m)) rdMunicipio(p.dataset.m); });
   svg.addEventListener('mousemove', e => { const p = e.target.closest('.rr-m'), tt = $('#rr-tt'); if (!tt) return; if (!p) { tt.hidden = true; return; }
     const B = rdBase(), m = B.mun.get(p.dataset.m), c = rd.cen, k = c.atrib[p.dataset.m], d = c.dres[k];
-    const pN = m && d ? rdPt(c, k) : null, km = pN ? kmEntre([m.lat, m.lng], pN) : 0, f = G.feats.find(x => x.mk === p.dataset.m);
-    tt.innerHTML = `<b>${esc(f ? f.nome : '')}</b>${m ? `<span style="--c:${d ? d.cor : '#94a3b8'}"><i></i>${esc(d ? d.nome : '—')}</span><small>${m.esc.length} escola(s) · ${fmtN(m.alunos)} alunos · ${fmtKm(km)} da sede</small><em>clique para mover</em>` : '<small>sem escola estadual</small>'}`;
-    const r = $('#rr-mapa').getBoundingClientRect(); tt.style.left = Math.min(r.width - 230, e.clientX - r.left + 14) + 'px'; tt.style.top = (e.clientY - r.top + 14) + 'px'; tt.hidden = false; });
+    const pN = m && d ? rdPt(c, k) : null, km = pN ? kmEntre([m.lat, m.lng], pN) : 0, f = G.feats.find(x => x.mk === p.dataset.m), orig = m && m.dre !== k ? nomeDRE(m.dre) : '';
+    const acao = { ver:'clique para mover', pintar:rd.pincel && c.dres[rd.pincel] ? 'clique para pintar → ' + c.dres[rd.pincel].nome : 'escolha a DRE do pincel', marcar:'clique para marcar ' + (d ? d.nome : '') }[rd.modo];
+    tt.innerHTML = `<b>${esc(f ? f.nome : '')}</b>${m ? `<span style="--c:${d ? d.cor : '#94a3b8'}"><i></i>${esc(d ? d.nome : '—')}</span><small>${m.esc.length} escola(s) · ${fmtN(m.alunos)} alunos · ${fmtKm(km)} da sede</small>${orig ? `<small class="o">original: ${esc(orig)}</small>` : ''}<em>${acao}</em>` : '<small>sem escola estadual</small>'}`;
+    const r = $('#rr-mapa').getBoundingClientRect(); tt.style.left = Math.min(r.width - 240, e.clientX - r.left + 14) + 'px'; tt.style.top = (e.clientY - r.top + 14) + 'px'; tt.hidden = false; });
   svg.addEventListener('mouseleave', () => { const tt = $('#rr-tt'); if (tt) tt.hidden = true; });
 }
 function rdZoom(f){ const G = rdGeo(), vb = rd.vb || [-10, -10, G.W + 20, G.H + 20]; if (!f) { rd.vb = null; return renderRedre(); }
@@ -9952,45 +9969,186 @@ function renderRedre(){
     : '<div class="vazio" style="padding:20px">Nenhum município mudou de DRE neste cenário.</div>';
   const leit = rdLeitura(A, C), nAl = leit.filter(x => x[0] === 'alerta' || x[0] === 'atencao').length;
   const op = `<option value="">Estrutura atual (${g.nDre} DREs)</option>` + salvos.map(x => `<option value="${esc(x.id)}" ${c.id === x.id ? 'selected' : ''}>${esc(x.nome)} · ${Object.keys(x.dres || {}).length} DREs</option>`).join('');
-  const ferr = [['fa-object-group', 'Fundir', rd.sel.size >= 2 ? `${rd.sel.size} DREs marcadas` : 'marque 2+ DREs na lista', 'rdFundir()', rd.sel.size >= 2],
-    ['fa-circle-plus', 'Criar DRE', 'nova sede e municípios próximos', 'rdCriar()'],
-    ['fa-circle-minus', 'Extinguir', rd.sel.size === 1 ? 'a DRE marcada' : 'marque 1 DRE ou use a lixeira', rd.sel.size === 1 ? `rdExtinguir(${arg([...rd.sel][0])})` : "toast('Marque uma DRE na lista para extinguir, ou use a lixeira no cartão dela.','aviso')"],
-    ['fa-arrow-right-arrow-left', 'Mover município', 'clique nele no mapa', "toast('Clique num município no mapa para escolher a nova DRE.')"],
-    ['fa-wand-magic-sparkles', 'Redistribuir', 'cada município na sede mais próxima', 'rdOtimizar()']];
-  el.innerHTML = `
-    <div class="rr-top cartao">
+  const dif = rdDiferencas(c), nDif = dif.total;
+  // ---------- faixa de indicadores (animada) ----------
+  const kt = (k, ic, cor, rot, v, va, fmt, menor, sub) => `<div class="rr-kt" style="--c:${cor}"><span class="r"><i class="fa-solid ${ic}"></i>${rot}</span><b class="rr-cnt" data-k="${k}" data-v="${v}" data-f="${fmt}">${rdFmt(v, fmt)}</b><small>${dl(va, v, menor, fmt === 'f' ? 'f' : fmt)}${sub ? ` <span>${sub}</span>` : ''}</small></div>`;
+  const faixa = `<div class="rr-faixa">${[
+    kt('nDre', 'fa-building-flag', '#1e3a8a', 'DREs', h.nDre, g.nDre, 'n', null),
+    kt('kmMed', 'fa-route', '#0891b2', 'Distância média', h.kmMed, g.kmMed, 'km', true),
+    kt('n200', 'fa-road-circle-exclamation', '#dc2626', 'Escolas > 200 km', h.n200, g.n200, 'n', true),
+    kt('esp200', 'fa-feather', '#c2410c', 'Indíg./quil./campo > 200 km', h.esp200, g.esp200, 'n', true),
+    kt('cv', 'fa-scale-balanced', '#7c3aed', 'Desequilíbrio', h.cv, g.cv, 'p', true),
+    kt('desl', 'fa-car-side', '#0f766e', 'Deslocamento/ano', h.custoDesl, g.custoDesl, 'rs', true),
+    kt('cmax', 'fa-weight-hanging', '#d97706', 'Maior carga', Math.max(...C.A.map(x => x.carga)), Math.max(...A.A.map(x => x.carga)), 'f', true)].join('')}</div>`;
+  // ---------- barra do cenário (sempre visível) ----------
+  const barra = `<div class="rr-top cartao">
       <div class="rr-cen"><span class="rr-cen-ic"><i class="fa-solid fa-layer-group"></i></span><div class="rr-cen-s"><small>Cenário em análise</small><select class="campo" onchange="rdAbrir(this.value)">${op}</select></div>
-        ${c.alterado ? '<span class="rr-nsalvo"><i class="fa-solid fa-circle"></i>alterado, não salvo</span>' : c.id ? `<span class="rr-salvo"><i class="fa-solid fa-cloud"></i>salvo${c.atualizadoPor ? ' por ' + esc(c.atualizadoPor) : ''}</span>` : '<span class="rr-salvo"><i class="fa-solid fa-circle-info"></i>comece por uma ferramenta abaixo</span>'}
+        ${nDif ? `<button type="button" class="rr-mudc" onclick="rd.sec='vinc';rd.aba='mun';renderRedre()" title="Ver as mudanças"><b>${nDif}</b> mudança(s) em relação ao original</button>` : '<span class="rr-salvo"><i class="fa-solid fa-circle-check"></i>igual à estrutura original</span>'}
+        ${c.alterado ? '<span class="rr-nsalvo"><i class="fa-solid fa-circle"></i>não salvo</span>' : c.id ? `<span class="rr-salvo"><i class="fa-solid fa-cloud"></i>salvo${c.atualizadoPor ? ' por ' + esc(c.atualizadoPor) : ''}</span>` : ''}
         <span class="esp"></span>
-        <button class="btn btn-g btn-sm" onclick="rdDesfazer()" ${rd.hist.length ? '' : 'disabled'} title="Desfazer a última mudança"><i class="fa-solid fa-rotate-left"></i><span>Desfazer</span></button>
-        <button class="btn btn-g btn-sm" onclick="rd.hist.push(rdCopia(rdGarantir()));rd.cen=Object.assign(rdAtual(),{id:rd.cen.id,nome:rd.cen.nome,alterado:true});rd.sel.clear();rd.foco='';renderRedre()" title="Voltar à divisão atual das DREs"><i class="fa-solid fa-arrows-rotate"></i><span>Recomeçar</span></button>
-        <button class="btn btn-s btn-sm" onclick="rdParametros()"><i class="fa-solid fa-sliders"></i><span>Parâmetros</span></button><button class="btn btn-s btn-sm" onclick="rdExportar()"><i class="fa-solid fa-file-csv"></i><span>CSV</span></button>
-        ${ed ? `${c.id ? '<button class="btn btn-s btn-sm" onclick="rdSalvar(true)"><i class="fa-regular fa-copy"></i><span>Salvar como novo</span></button><button class="btn btn-s btn-sm btn-i" onclick="rdExcluir()" title="Excluir cenário"><i class="fa-solid fa-trash-can"></i></button>' : ''}<button class="btn btn-p btn-sm" onclick="rdSalvar()"><i class="fa-solid fa-floppy-disk"></i>${c.id ? 'Salvar' : 'Salvar cenário'}</button>` : ''}</div>
-      <div class="rr-ferr">${ferr.map(([ic, t, d, on, dest]) => `<button type="button" class="rr-f ${dest ? 'dest' : ''}" onclick="${on}"><i class="fa-solid ${ic}"></i><span><b>${t}</b><small>${d}</small></span></button>`).join('')}</div>
-    </div>
-    <div class="rr-grupos">${grupos.join('')}</div>
-    <details class="cartao rr-leit" ${nAl || rd.leitAberta !== false ? 'open' : ''} ontoggle="rd.leitAberta=this.open"><summary><i class="fa-solid fa-lightbulb"></i><b>Leitura do cenário</b>${c.id ? `<span class="mut">· ${esc(c.nome)}</span>` : ''}<span class="rr-lc">${nAl ? `<em class="a">${nAl} ponto(s) de atenção</em>` : '<em class="o">sem alertas</em>'}</span><i class="fa-solid fa-chevron-down cv"></i></summary>
-      <div class="rr-lg">${leit.map(([t, txt]) => `<div class="in ${t}"><i class="fa-solid ${IC[t]}"></i><span>${txt}</span></div>`).join('')}</div></details>
-    <div class="rr-grade">
-      <div class="cartao rr-mapa" id="rr-mapa">
-        <div class="rr-mt"><b><i class="fa-solid fa-map"></i>Mapa do cenário</b><span class="esp"></span>
-          <label class="rr-tg"><input type="checkbox" ${rd.esc ? 'checked' : ''} onchange="rd.esc=this.checked;renderRedre()">Escolas</label><label class="rr-tg"><input type="checkbox" ${rd.nomes ? 'checked' : ''} onchange="rd.nomes=this.checked;renderRedre()">Nomes</label>
-          ${rd.foco ? `<button class="btn btn-g btn-sm" onclick="rdFocar('')"><i class="fa-solid fa-xmark"></i>Tirar destaque</button>` : ''}</div>
-        <div class="rr-svgw">${rdMapaSVG(C)}<div class="rr-zm"><button onclick="rdZoom(1/1.4)" title="Aproximar">+</button><button onclick="rdZoom(1.4)" title="Afastar">−</button><button onclick="rdZoom(0)" title="Mato Grosso inteiro"><i class="fa-solid fa-expand"></i></button></div><div id="rr-tt" class="rr-tt" hidden></div>
-          <div class="rr-mleg">${C.A.slice().sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')).map(x => `<button type="button" class="${rd.foco === x.k ? 'on' : ''}" onclick="rdFocar(${arg(x.k)})" style="--c:${x.cor}"><i></i>${esc(x.nome)}</button>`).join('')}</div></div>
-        <p class="rr-dica"><i class="fa-solid fa-hand-pointer"></i>Clique num <b>município</b> para movê-lo de DRE · clique numa <b>sede</b> ou na legenda para destacar · roda do mouse aproxima, arraste para mover · tracejado = mudou de DRE.</p>
-      </div>
-      <div class="rr-lista">
-        <div class="rr-lh"><b>${C.A.length} DREs no cenário</b><span class="esp"></span><label class="rr-ord"><i class="fa-solid fa-arrow-down-wide-short"></i><select onchange="rd.ord=this.value;renderRedre()">${[['n', 'Mais escolas'], ['alunos', 'Mais alunos'], ['prof', 'Mais profissionais'], ['carga', 'Maior carga'], ['med', 'Mais distantes'], ['nome', 'Nome']].map(([k, n]) => `<option value="${k}" ${rd.ord === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label></div>
-        <div class="rr-lcards">${C.L.slice().sort((a, b) => (b.n ? 1 : 0) - (a.n ? 1 : 0) || ord(a, b)).map(card).join('')}</div>
-      </div>
-    </div>
-    <div class="cartao rr-baixo">
-      <div class="adm-abas seg rr-abas">${[['dres', 'fa-table', 'Comparativo por DRE'], ['dist', 'fa-chart-bar', 'Distribuição'], ['mun', 'fa-arrow-right-arrow-left', `Municípios que mudam (${mud.length})`], ['crit', 'fa-scale-balanced', 'Critérios']].map(([k, ic, n]) => `<button class="${rd.aba === k ? 'on' : ''}" onclick="rd.aba='${k}';renderRedre()"><i class="fa-solid ${ic}"></i>${n}</button>`).join('')}</div>
-      ${rd.aba === 'mun' ? mudTab() : rd.aba === 'crit' ? rdCriterios() : rd.aba === 'dist' ? distrib() : tabela()}
+        <span class="rr-hist"><button class="btn btn-g btn-sm btn-i" onclick="rdDesfazer()" ${rd.hist.length ? '' : 'disabled'} title="Desfazer (Ctrl+Z)"><i class="fa-solid fa-rotate-left"></i></button><button class="btn btn-g btn-sm btn-i" onclick="rdRefazer()" ${rd.fut.length ? '' : 'disabled'} title="Refazer (Ctrl+Y)"><i class="fa-solid fa-rotate-right"></i></button></span>
+        <button class="btn btn-sm rr-orig" onclick="rdRestaurar()" ${nDif || (c.id && c.alterado) ? '' : 'disabled'} title="Voltar à estrutura original, no todo ou em partes"><i class="fa-solid fa-clock-rotate-left"></i><span>Voltar ao original</span></button>
+        <button class="btn btn-s btn-sm" onclick="rdParametros()"><i class="fa-solid fa-sliders"></i><span>Parâmetros</span></button><button class="btn btn-s btn-sm btn-i" onclick="rdExportar()" title="Exportar CSV"><i class="fa-solid fa-file-csv"></i></button>
+        ${ed ? `${c.id ? '<button class="btn btn-s btn-sm btn-i" onclick="rdSalvar(true)" title="Salvar como novo cenário"><i class="fa-regular fa-copy"></i></button><button class="btn btn-s btn-sm btn-i" onclick="rdExcluir()" title="Excluir cenário"><i class="fa-solid fa-trash-can"></i></button>' : ''}<button class="btn btn-p btn-sm" onclick="rdSalvar()"><i class="fa-solid fa-floppy-disk"></i>${c.id ? 'Salvar' : 'Salvar cenário'}</button>` : ''}</div>
+      <nav class="rr-passos">${[['intro', '1', 'Introdução', 'o que é, situação atual e leitura'], ['mapa', '2', 'Mapa', 'simular fundir, criar, mover'], ['vinc', '3', 'Vinculações', 'municípios, DREs e comparativos']].map(([k, n, t, d]) => `<button type="button" class="${rd.sec === k ? 'on' : ''}" onclick="rdSecao('${k}')"><span class="n">${n}</span><span><b>${t}</b><small>${d}</small></span></button>`).join('<i class="fa-solid fa-chevron-right sep"></i>')}</nav>
     </div>`;
-  rdMapaEventos();
+  // ---------- 1 · introdução ----------
+  const intro = () => `<div class="rr-sec rr-anim">
+      <div class="rr-hero cartao"><div class="rr-hero-t"><h2><span class="n">1</span>Introdução</h2>
+        <p>Simule mudanças nas <b>Diretorias Regionais de Educação</b> — fundir, criar, extinguir ou mover municípios de uma DRE para outra — e veja na hora o efeito em <b>distância</b>, <b>carga de trabalho</b>, <b>profissionais</b>, <b>tipos de escola</b> e <b>custos</b>. Nada muda na estrutura real: tudo fica num cenário, que pode ser salvo, comparado ou descartado.</p>
+        <div class="rr-como">${[['fa-layer-group', 'Escolha o cenário', 'comece da estrutura atual ou abra um cenário salvo'], ['fa-map', 'Simule no mapa', 'use as ferramentas, pinte municípios ou marque DREs'], ['fa-diagram-project', 'Confira as vinculações', 'veja quem mudou, compare e ajuste'], ['fa-floppy-disk', 'Salve ou volte', 'salve o cenário ou volte ao original quando quiser']].map(([ic, t, d], i) => `<div style="--d:${i * 70}ms"><i class="fa-solid ${ic}"></i><b>${t}</b><small>${d}</small></div>`).join('')}</div>
+        <div class="rr-hero-ac"><button class="btn btn-p" onclick="rdSecao('mapa')"><i class="fa-solid fa-map"></i>Ir para o mapa</button><button class="btn btn-s" onclick="rdTelaCheia(true)"><i class="fa-solid fa-expand"></i>Abrir em tela cheia</button></div></div>
+        <div class="rr-hoje"><h4><i class="fa-solid fa-flag"></i>Estrutura original</h4>${[[g.nDre, 'DREs'], [fmtN(g.tot.n), 'escolas'], [fmtN(g.tot.alunos), 'alunos'], [g.tot.prof ? fmtN(Math.round(g.tot.prof)) : '—', 'profissionais'], [B.mun.size, 'municípios'], [fmtKm(g.kmMed), 'distância média']].map(([v, r]) => `<div><b>${v}</b><span>${r}</span></div>`).join('')}</div></div>
+      <h3 class="rr-st"><i class="fa-solid fa-chart-simple"></i>Cenário comparado com o original</h3>
+      <div class="rr-grupos">${grupos.join('')}</div>
+      <div class="cartao rr-leit"><div class="rr-leit-h"><i class="fa-solid fa-lightbulb"></i><b>Leitura do cenário</b>${c.id ? `<span class="mut">· ${esc(c.nome)}</span>` : ''}<span class="rr-lc">${nAl ? `<em class="a">${nAl} ponto(s) de atenção</em>` : '<em class="o">sem alertas</em>'}</span></div>
+        <div class="rr-lg">${leit.map(([t, txt]) => `<div class="in ${t}"><i class="fa-solid ${IC[t]}"></i><span>${txt}</span></div>`).join('')}</div></div>
+      <div class="rr-prox"><button class="btn btn-p" onclick="rdSecao('mapa')">Próximo: 2 · Mapa<i class="fa-solid fa-arrow-right"></i></button></div>
+    </div>`;
+  // ---------- 2 · mapa ----------
+  const MODOS = [['ver', 'fa-arrow-pointer', 'Inspecionar', 'clique no município para ver e mover'], ['pintar', 'fa-paintbrush', 'Pintar', 'escolha uma DRE e clique ou arraste sobre os municípios'], ['marcar', 'fa-object-group', 'Marcar DREs', 'clique nas DREs para marcar (fundir/extinguir)']];
+  const pinc = rd.pincel && c.dres[rd.pincel] ? rd.pincel : '';
+  const ferramentas = (fs) => `<div class="rr-pal ${fs ? 'fs' : ''}">
+      <div class="rr-pg"><small>Modo de seleção</small><div class="rr-modos">${MODOS.map(([k, ic, t, d]) => `<button type="button" class="${rd.modo === k ? 'on' : ''}" onclick="rdModo('${k}')" title="${d}"><i class="fa-solid ${ic}"></i><span>${t}</span></button>`).join('')}</div>
+        ${rd.modo === 'pintar' ? `<div class="rr-pinc"><small>Pintar com</small><div>${C.A.slice().sort((x, y) => x.nome.localeCompare(y.nome, 'pt-BR')).map(x => `<button type="button" class="${pinc === x.k ? 'on' : ''}" style="--c:${x.cor}" onclick="rd.pincel=${arg(x.k)};renderRedre()" title="${esc(x.nome)}"><i></i>${esc(x.nome.replace(/^DRE\s+/i, ''))}</button>`).join('')}</div>${pinc ? '' : '<em>escolha a DRE do pincel</em>'}</div>` : ''}
+        ${rd.modo === 'marcar' ? `<div class="rr-marc">${rd.sel.size ? `<b>${rd.sel.size}</b> marcada(s): ${[...rd.sel].filter(k => c.dres[k]).map(k => esc(c.dres[k].nome)).join(', ')} <button type="button" class="lk" onclick="rd.sel.clear();renderRedre()">limpar</button>` : 'Clique nas DREs no mapa ou na lista.'}</div>` : ''}</div>
+      <div class="rr-pg"><small>Ferramentas</small><div class="rr-ops2">
+        <button type="button" class="${rd.sel.size >= 2 ? 'dest' : ''}" onclick="rdFundir()"><i class="fa-solid fa-object-group"></i><span>Fundir${rd.sel.size ? ` (${rd.sel.size})` : ''}</span></button>
+        <button type="button" onclick="rdCriar()"><i class="fa-solid fa-circle-plus"></i><span>Criar DRE</span></button>
+        <button type="button" onclick="${rd.sel.size === 1 ? `rdExtinguir(${arg([...rd.sel][0])})` : "toast('Marque uma DRE (modo Marcar DREs) para extinguir, ou use a lixeira no cartão dela.','aviso')"}"><i class="fa-solid fa-circle-minus"></i><span>Extinguir</span></button>
+        <button type="button" onclick="rdOtimizar()"><i class="fa-solid fa-wand-magic-sparkles"></i><span>Redistribuir</span></button></div></div>
+      <div class="rr-pg"><small>Exibir</small><div class="rr-exib">${[['esc', 'Escolas'], ['sedes', 'Sedes'], ['nomes', 'Nomes'], ['lig', 'Ligações à sede'], ['orig', 'Limites originais']].map(([k, n]) => `<label><input type="checkbox" ${rd[k] ? 'checked' : ''} onchange="rd['${k}']=this.checked;rdRedesenharMapa()">${n}</label>`).join('')}</div></div>
+    </div>`;
+  const mapaBox = (fs) => `<div class="cartao rr-mapa ${fs ? 'fs' : ''}" id="rr-mapa">
+      <div class="rr-svgw rr-modo-${rd.modo}" id="rr-svgw">${rdMapaSVG(C)}
+        <div class="rr-zm"><button onclick="rdZoom(1/1.4)" title="Aproximar">+</button><button onclick="rdZoom(1.4)" title="Afastar">−</button><button onclick="rdZoom(0)" title="Mato Grosso inteiro"><i class="fa-solid fa-expand"></i></button></div>
+        <div id="rr-tt" class="rr-tt" hidden></div>
+        ${!fs ? `<button type="button" class="rr-fsb" onclick="rdTelaCheia(true)" title="Tela cheia"><i class="fa-solid fa-up-right-and-down-left-from-center"></i>Tela cheia</button>` : ''}
+        <div class="rr-mleg">${C.A.slice().sort((x, y) => x.nome.localeCompare(y.nome, 'pt-BR')).map(x => `<button type="button" class="${rd.foco === x.k ? 'on' : ''} ${rd.sel.has(x.k) ? 'mk' : ''}" onclick="rdFocar(${arg(x.k)})" style="--c:${x.cor}"><i></i>${esc(x.nome.replace(/^DRE\s+/i, ''))}<em>${x.n}</em></button>`).join('')}</div></div>
+      <p class="rr-dica"><i class="fa-solid fa-hand-pointer"></i>${{ ver:'Clique num <b>município</b> para movê-lo de DRE · clique numa <b>sede</b> para destacar a DRE', pintar:'<b>Pincel:</b> clique ou arraste sobre os municípios para levá-los à DRE escolhida (cada pincelada desfaz com Ctrl+Z) · arraste com o botão do meio ou segure Espaço para mover o mapa', marcar:'Clique numa DRE no mapa para <b>marcar ou desmarcar</b>; depois use Fundir ou Extinguir' }[rd.modo]} · roda do mouse aproxima · tracejado = mudou de DRE.</p>
+    </div>`;
+  const listaDRE = `<div class="rr-lista">
+      <div class="rr-lh"><b>${C.A.length} DREs no cenário</b><span class="esp"></span><label class="rr-ord"><i class="fa-solid fa-arrow-down-wide-short"></i><select onchange="rd.ord=this.value;renderRedre()">${[['n', 'Mais escolas'], ['alunos', 'Mais alunos'], ['prof', 'Mais profissionais'], ['carga', 'Maior carga'], ['med', 'Mais distantes'], ['nome', 'Nome']].map(([k, n]) => `<option value="${k}" ${rd.ord === k ? 'selected' : ''}>${n}</option>`).join('')}</select></label></div>
+      <div class="rr-lcards">${C.L.slice().sort((x, y) => (y.n ? 1 : 0) - (x.n ? 1 : 0) || ord(x, y)).map(card).join('')}</div>
+    </div>`;
+  const secMapa = () => `<div class="rr-sec rr-anim">
+      <h3 class="rr-st"><span class="n">2</span>Mapa do cenário<span class="esp"></span><button class="btn btn-s btn-sm" onclick="rdTelaCheia(true)"><i class="fa-solid fa-expand"></i>Tela cheia</button></h3>
+      ${faixa}
+      ${ferramentas(false)}
+      <div class="rr-grade">${mapaBox(false)}${listaDRE}</div>
+      <div class="rr-prox"><button class="btn btn-s" onclick="rdSecao('intro')"><i class="fa-solid fa-arrow-left"></i>1 · Introdução</button><button class="btn btn-p" onclick="rdSecao('vinc')">Próximo: 3 · Vinculações<i class="fa-solid fa-arrow-right"></i></button></div>
+    </div>`;
+  // ---------- 3 · vinculações ----------
+  const vinc = () => { const porD = {}; B.mun.forEach(m => { const k = c.atrib[m.k]; (porD[k] = porD[k] || []).push(m); });
+    const mudK = new Map(mud.map(x => [x.m.k, x]));
+    const blocos = C.A.slice().sort(ord).map(x => { const L = (porD[x.k] || []).sort((m1, m2) => m2.esc.length - m1.esc.length), nm = L.filter(m => mudK.has(m.k)).length;
+      return `<details class="rr-vb" style="--c:${x.cor}" ${rd.vAb && rd.vAb.has(x.k) ? 'open' : ''} ontoggle="rd.vAb=rd.vAb||new Set();this.open?rd.vAb.add(${arg(x.k)}):rd.vAb.delete(${arg(x.k)})"><summary><i class="pt"></i><b>${esc(x.nome)}</b><small>sede ${esc(x.sedeNome)} · ${L.length} município(s) · ${fmtN(x.n)} escolas</small>${nm ? `<em>${nm} mudaram</em>` : ''}${x.orig.length !== 1 ? `<em class="${x.orig.length ? 'fd' : 'nv'}">${x.orig.length ? 'fundida' : 'nova'}</em>` : ''}<i class="fa-solid fa-chevron-down cv"></i></summary>
+        <div class="rr-vm">${L.map(m => { const mm = mudK.get(m.k); return `<button type="button" class="${mm ? 'mv' : ''}" data-n="${esc(norm(m.nome))}" onclick="rdMunicipio(${arg(m.k)})" title="${esc(m.nome)}${mm ? ' — antes: ' + esc(nomeDRE(m.dre)) : ''}"><span>${esc(m.nome)}</span><small>${m.esc.length} esc.</small>${mm ? `<i class="fa-solid fa-arrow-right-arrow-left" title="veio de ${esc(nomeDRE(m.dre))}"></i>` : ''}</button>`; }).join('')}</div></details>`; }).join('');
+    return `<div class="rr-sec rr-anim">
+      <h3 class="rr-st"><span class="n">3</span>Vinculações<span class="esp"></span><label class="rr-busca"><i class="fa-solid fa-magnifying-glass"></i><input type="search" placeholder="Buscar município" oninput="rdBuscaVinc(this.value)"></label><button class="btn btn-g btn-sm" onclick="rd.vAb=new Set(Object.keys(rd.cen.dres));renderRedre()">Abrir todas</button><button class="btn btn-g btn-sm" onclick="rd.vAb=new Set();renderRedre()">Fechar todas</button></h3>
+      <p class="rr-sub">Quais municípios ficam em cada DRE no cenário. Os destacados mudaram de DRE; clique num município para movê-lo ou voltá-lo à DRE original.</p>
+      <div class="rr-vgrid" id="rr-vgrid">${blocos}</div>
+      <div class="cartao rr-baixo">
+        <div class="adm-abas seg rr-abas">${[['dres', 'fa-table', 'Comparativo por DRE'], ['dist', 'fa-chart-bar', 'Distribuição'], ['mun', 'fa-arrow-right-arrow-left', `Municípios que mudam (${mud.length})`], ['crit', 'fa-scale-balanced', 'Critérios']].map(([k, ic, n]) => `<button class="${rd.aba === k ? 'on' : ''}" onclick="rd.aba='${k}';renderRedre()"><i class="fa-solid ${ic}"></i>${n}</button>`).join('')}</div>
+        ${rd.aba === 'mun' ? mudTab() : rd.aba === 'crit' ? rdCriterios() : rd.aba === 'dist' ? distrib() : tabela()}
+      </div>
+      <div class="rr-prox"><button class="btn btn-s" onclick="rdSecao('mapa')"><i class="fa-solid fa-arrow-left"></i>2 · Mapa</button>${ed ? `<button class="btn btn-p" onclick="rdSalvar()"><i class="fa-solid fa-floppy-disk"></i>Salvar cenário</button>` : ''}</div>
+    </div>`; };
+  // ---------- tela cheia ----------
+  const telaCheia = () => `<div class="rr-fsw">
+      <header class="rr-fsh"><span class="rr-fs-t"><i class="fa-solid fa-object-ungroup"></i><span><small>Reestruturação das DREs</small><b>${esc(c.id ? c.nome : c.alterado ? 'Cenário em edição' : 'Estrutura atual')}</b></span></span>
+        ${faixa}
+        <span class="rr-fs-a"><span class="rr-hist"><button class="btn btn-g btn-sm btn-i" onclick="rdDesfazer()" ${rd.hist.length ? '' : 'disabled'} title="Desfazer (Ctrl+Z)"><i class="fa-solid fa-rotate-left"></i></button><button class="btn btn-g btn-sm btn-i" onclick="rdRefazer()" ${rd.fut.length ? '' : 'disabled'} title="Refazer (Ctrl+Y)"><i class="fa-solid fa-rotate-right"></i></button></span>
+          <button class="btn btn-sm rr-orig" onclick="rdRestaurar()" ${nDif ? '' : 'disabled'}><i class="fa-solid fa-clock-rotate-left"></i>Original</button>${ed ? `<button class="btn btn-p btn-sm" onclick="rdSalvar()"><i class="fa-solid fa-floppy-disk"></i>Salvar</button>` : ''}<button class="btn btn-s btn-sm" onclick="rdTelaCheia(false)" title="Sair da tela cheia (Esc)"><i class="fa-solid fa-down-left-and-up-right-to-center"></i>Sair</button></span></header>
+      <div class="rr-fsc">${ferramentas(true)}${mapaBox(true)}
+        <aside class="rr-fsl ${rd.fsLista === false ? 'min' : ''}"><button type="button" class="rr-fsl-t" onclick="rd.fsLista=rd.fsLista===false;renderRedre()"><i class="fa-solid fa-list"></i>DREs (${C.A.length})<i class="fa-solid fa-chevron-${rd.fsLista === false ? 'left' : 'right'}"></i></button>${rd.fsLista === false ? '' : `<div class="rr-lcards">${C.L.slice().sort((x, y) => (y.n ? 1 : 0) - (x.n ? 1 : 0) || ord(x, y)).map(card).join('')}</div>`}</aside></div>
+    </div>`;
+  el.innerHTML = rd.fs ? telaCheia() : barra + (rd.sec === 'mapa' ? secMapa() : rd.sec === 'vinc' ? vinc() : intro());
+  document.getElementById('v-redre').classList.toggle('rr-fs-on', !!rd.fs);
+  rdMapaEventos(); rdAnimar(C);
 }
+/* ---------- apoio à tela (1.73.0) ---------- */
+Object.assign(rd, { sec:'intro', modo:'ver', pincel:'', fs:false, sedes:true, lig:false, orig:false, fut:[], fillAnt:null, kAnt:{}, novos:new Set() });
+function rdFmt(v, f){ v = +v || 0; return f === 'km' ? fmtKm(v) : f === 'rs' ? fmtRc(v) : f === 'p' ? fmtP(v * 100) : f === 'f' ? v.toLocaleString('pt-BR', { maximumFractionDigits:2 }) : fmtN(Math.round(v)); }
+function rdSecao(k){ rd.sec = k; renderRedre(); const v = document.querySelector('#v-redre .rolagem'); if (v) v.scrollTo({ top:0, behavior:semMovimento() ? 'auto' : 'smooth' }); }
+function rdModo(m){ rd.modo = m; if (m === 'pintar' && !rd.pincel) { const C = rdCalc(rdGarantir()); rd.pincel = rd.foco || (C.A[0] || {}).k || ''; } renderRedre(); }
+function rdRedesenharMapa(){ renderRedre(); }
+function rdDiferencas(c){
+  const A0 = rdAtual(), B = rdBase(), orig = new Set(Object.keys(A0.dres)), nov = Object.keys(c.dres).filter(k => !orig.has(k)), ext = [...orig].filter(k => !c.dres[k]);
+  const mun = [...B.mun.values()].filter(m => { const d = c.dres[c.atrib[m.k]]; return !d || !(d.orig || []).includes(m.dre); }).length, sede = Object.keys(c.dres).filter(k => orig.has(k) && (c.dres[k].sede !== A0.dres[k].sede || c.dres[k].nome !== A0.dres[k].nome)).length;
+  return { nov, ext, mun, sede, total:nov.length + ext.length + mun + sede };
+}
+function rdAnimar(C){
+  const mov = !semMovimento();
+  document.querySelectorAll('.rr-cnt').forEach(el => { const k = el.dataset.k, v = +el.dataset.v, f = el.dataset.f, de = rd.kAnt[k]; rd.kAnt[k] = v;
+    if (!mov || de === undefined || Math.abs(de - v) < 1e-9) return; el.classList.add('mudou'); const t0 = performance.now(), dur = 650;
+    const passo = t => { const q = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - q, 3); el.textContent = rdFmt(de + (v - de) * e, f); if (q < 1) requestAnimationFrame(passo); else setTimeout(() => el.classList.remove('mudou'), 400); }; requestAnimationFrame(passo); });
+  const svg = $('#rr-svg'); if (!svg) return; const ant = rd.fillAnt, novo = new Map();
+  svg.querySelectorAll('.rr-m').forEach(p => { const f = p.getAttribute('data-f'); novo.set(p.dataset.m, f);
+    if (mov && ant && ant.has(p.dataset.m) && ant.get(p.dataset.m) !== f) { p.setAttribute('fill', ant.get(p.dataset.m)); p.classList.add('flash'); requestAnimationFrame(() => requestAnimationFrame(() => p.setAttribute('fill', f))); setTimeout(() => p.classList.remove('flash'), 1300); } });
+  rd.fillAnt = novo;
+  if (mov && rd.novos.size) svg.querySelectorAll('.rr-sd').forEach(g => { if (rd.novos.has(g.dataset.k)) g.classList.add('pop'); });
+  rd.novos.clear();
+}
+function rdTelaCheia(on){
+  rd.fs = !!on; const v = document.getElementById('v-redre');
+  const de = document.documentElement; // a página inteira entra em tela cheia, para que as janelas (fundir, criar, mover) continuem visíveis
+  try { if (on && de.requestFullscreen && !document.fullscreenElement) de.requestFullscreen().catch(() => {}); if (!on && document.fullscreenElement) document.exitFullscreen().catch(() => {}); } catch (e) {}
+  if (on && rd.modo === 'ver') rd.fsLista = rd.fsLista !== false;
+  rd.vb = null; renderRedre();
+}
+document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && rd.fs) { rd.fs = false; renderRedre(); } });
+document.addEventListener('keydown', e => {
+  if (typeof vistaAtual === 'undefined' || vistaAtual !== 'redre' || e.target.closest('input,textarea,select') || document.querySelector('.modal')) return;
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !e.shiftKey) { e.preventDefault(); rdDesfazer(); }
+  else if ((e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === 'y' || (e.shiftKey && e.key.toLowerCase() === 'z'))) { e.preventDefault(); rdRefazer(); }
+  else if (e.key === 'Escape' && rd.fs && !document.fullscreenElement) rdTelaCheia(false);
+  else if (e.key === ' ' && rd.modo === 'pintar') { rd.espaco = true; const w = $('#rr-svgw'); if (w) w.classList.add('pan'); e.preventDefault(); }
+});
+document.addEventListener('keyup', e => { if (e.key === ' ') { rd.espaco = false; const w = $('#rr-svgw'); if (w) w.classList.remove('pan'); } });
+function rdBuscaVinc(q){ q = norm(q || ''); document.querySelectorAll('#rr-vgrid .rr-vb').forEach(d => { let n = 0; d.querySelectorAll('.rr-vm button').forEach(b => { const ok = !q || b.dataset.n.includes(q); b.hidden = !ok; if (ok) n++; }); d.hidden = q && !n; if (q && n) d.open = true; }); }
+function rdRefazer(){ if (!rd.fut.length) return; rd.hist.push(rdCopia(rdGarantir())); rd.cen = rd.fut.pop(); renderRedre(); }
+/* ---------- voltar ao original (no todo ou em partes) ---------- */
+function rdLimpar(c){
+  const B = rdBase(), usados = {}; B.mun.forEach(m => { const k = c.atrib[m.k]; usados[k] = (usados[k] || 0) + 1; });
+  Object.keys(c.dres).forEach(k => { if (!usados[k]) delete c.dres[k]; });
+  Object.entries(c.dres).forEach(([k, d]) => { if (c.atrib[d.sede] !== k) { const mm = [...B.mun.values()].filter(m => c.atrib[m.k] === k).sort((x, y) => y.esc.length - x.esc.length)[0]; if (mm) d.sede = mm.k; } });
+  Object.keys(c.exc).forEach(cod => { if (!c.dres[c.exc[cod]]) delete c.exc[cod]; });
+}
+function rdRestDRE(k0, sem){
+  const A0 = rdAtual(), B = rdBase(); if (!A0.dres[k0]) return;
+  const f = c => { if (!c.dres[k0]) c.dres[k0] = rdCopia(A0.dres[k0]); else Object.assign(c.dres[k0], { nome:A0.dres[k0].nome, sede:A0.dres[k0].sede, orig:[k0] });
+    Object.entries(c.dres).forEach(([k, d]) => { if (k !== k0 && d.orig && d.orig.includes(k0)) { d.orig = d.orig.filter(o => o !== k0); if (d.orig.length === 1 && A0.dres[d.orig[0]] && !c.dres[d.orig[0]]) d.nome = A0.dres[d.orig[0]].nome; } });
+    B.mun.forEach(m => { if (m.dre === k0) { c.atrib[m.k] = k0; m.esc.forEach(e => delete c.exc[e.codigo]); } });
+    Object.entries(A0.exc).forEach(([cod, d]) => { if (d === k0 && c.dres[k0]) c.exc[cod] = k0; });
+    rdLimpar(c); };
+  if (sem) return f; rd.novos.add(k0); rdMudar(f, `${nomeDRE(k0)} voltou à configuração original.`); fecharModalRd(); document.querySelectorAll('.modal').forEach(x => x.remove());
+}
+function rdRestMun(mks){
+  const B = rdBase(), c = rdGarantir(), falta = [...new Set(mks.map(mk => B.mun.get(mk).dre).filter(k => !c.dres[k]))];
+  rdMudar(c => { falta.forEach(k => rdRestDRE(k, true)(c)); mks.forEach(mk => { const m = B.mun.get(mk); c.atrib[mk] = m.dre; m.esc.forEach(e => delete c.exc[e.codigo]); }); rdLimpar(c); },
+    `${mks.length} município(s) de volta à DRE original${falta.length ? ` (${falta.map(nomeDRE).join(', ')} recriada)` : ''}.`);
+  fecharModalRd(); document.querySelectorAll('.modal').forEach(x => x.remove());
+}
+function rdRestaurar(){
+  const c = rdGarantir(), A0 = rdAtual(), B = rdBase(), dif = rdDiferencas(c), mud = rdMudancas(c).filter(x => x.tipo === 'mudou');
+  const dresAlt = Object.keys(A0.dres).filter(k => !c.dres[k] || c.dres[k].sede !== A0.dres[k].sede || c.dres[k].nome !== A0.dres[k].nome || [...B.mun.values()].some(m => (m.dre === k) !== (c.atrib[m.k] === k)));
+  const salvo = c.id && rdSalvos().find(x => x.id === c.id);
+  abrirModal({ titulo:'Voltar ao original', rotulo:'Fechar', semCancelar:true, largura:720, html:`
+    <div class="ro-op">
+      <button type="button" class="ro-big" onclick="rdRestTudo()"><i class="fa-solid fa-arrows-rotate"></i><span><b>Voltar tudo à estrutura original</b><small>${dif.total} mudança(s) desfeitas de uma vez: ${[dif.nov.length ? dif.nov.length + ' DRE(s) criada(s)' : '', dif.ext.length ? dif.ext.length + ' DRE(s) extinta(s) ou fundida(s)' : '', dif.mun ? dif.mun + ' município(s) movido(s)' : '', dif.sede ? dif.sede + ' sede(s) ou nome(s) alterado(s)' : ''].filter(Boolean).join(', ') || 'nenhuma'}. Dá para desfazer com Ctrl+Z.</small></span></button>
+      ${salvo && c.alterado ? `<button type="button" class="ro-big s" onclick="rdRestSalvo()"><i class="fa-solid fa-cloud-arrow-down"></i><span><b>Voltar à última versão salva</b><small>descarta o que foi feito desde ${new Date(salvo.atualizadoEm).toLocaleString('pt-BR', { day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit' })}</small></span></button>` : ''}
+    </div>
+    ${dresAlt.length ? `<h4 class="ro-h"><i class="fa-solid fa-building-flag"></i>Restaurar uma DRE <small>volta a DRE com a sede, o nome e todos os municípios originais</small></h4>
+      <div class="ro-dres">${dresAlt.map(k => { const d = A0.dres[k], st = !c.dres[k] ? (Object.values(c.dres).some(x => (x.orig || []).includes(k)) ? 'fundida' : 'extinta') : 'alterada';
+        return `<div style="--c:${d.cor}"><i class="pt"></i><span><b>${esc(d.nome)}</b><small>${st}</small></span><button type="button" class="btn btn-s btn-sm" onclick="rdRestDRE(${arg(k)})"><i class="fa-solid fa-rotate-left"></i>Restaurar</button></div>`; }).join('')}</div>` : ''}
+    ${mud.length ? `<h4 class="ro-h"><i class="fa-solid fa-map-pin"></i>Restaurar municípios <small>escolha quais voltam à DRE original</small><span class="esp"></span><button type="button" class="lk" onclick="document.querySelectorAll('.ro-mun input').forEach(i=>i.checked=true)">marcar todos</button></h4>
+      <div class="ro-mun">${mud.map(x => `<label><input type="checkbox" value="${esc(x.m.k)}"><span><b>${esc(x.m.nome)}</b><small>${esc(x.nomePara)} → ${esc(nomeDRE(x.de))}</small></span></label>`).join('')}</div>
+      <div class="ro-ac"><button type="button" class="btn btn-p btn-sm" onclick="const l=[...document.querySelectorAll('.ro-mun input:checked')].map(i=>i.value);if(!l.length)return toast('Marque os municípios.','aviso');rdRestMun(l)"><i class="fa-solid fa-rotate-left"></i>Restaurar municípios marcados</button></div>` : ''}
+    ${!dif.total ? '<p class="mut">O cenário já está igual à estrutura original.</p>' : ''}` });
+}
+function rdRestTudo(){ const c = rdGarantir(); rd.hist.push(rdCopia(c)); rd.fut = []; rd.cen = Object.assign(rdAtual(), { id:c.id, nome:c.nome, obs:c.obs, alterado:true }); rd.sel.clear(); rd.foco = ''; document.querySelectorAll('.modal').forEach(x => x.remove()); toast('Tudo de volta à estrutura original. Ctrl+Z desfaz.'); renderRedre(); }
+function rdRestSalvo(){ const c = rdGarantir(), sv = rdSalvos().find(x => x.id === c.id); if (!sv) return; rd.hist.push(rdCopia(c)); rd.fut = []; const n = rdCopia(sv); delete n.alterado; n.exc = n.exc || {}; rd.cen = n; document.querySelectorAll('.modal').forEach(x => x.remove()); toast('Cenário de volta à última versão salva.'); renderRedre(); }
 function rdCriterios(){
   const B = rdBase(), fonte = [...new Set(Object.values(B.fonteEq).filter(Boolean))];
   return `<div class="rr-crit">
