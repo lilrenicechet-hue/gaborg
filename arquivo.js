@@ -43,7 +43,7 @@
    GABOrg · Organização institucional da SEDUC-MT
    Front-end único. Backend: Google Apps Script + Google Sheets (Codigo.gs)
    ===================================================================== */
-const VERSAO = '1.74.0';
+const VERSAO = '1.75.0';
 const NW = 236, NH = 82, GX = 26, GY = 50, GV = 14, IND = 30;
 
 const TIPOS = {
@@ -9880,8 +9880,8 @@ function rdMapaEventos(){
   svg.addEventListener('pointerup', e => {
     if (laco) { const L = laco; laco = null; const r = svg.querySelector('#rr-laco'); if (r) r.remove();
       const x0 = Math.min(L.x0, L.x), x1 = Math.max(L.x0, L.x), y0 = Math.min(L.y0, L.y), y1 = Math.max(L.y0, L.y);
-      if (x1 - x0 < 3 && y1 - y0 < 3) { const ef = document.elementFromPoint(e.clientX, e.clientY), p = ef && ef.closest && ef.closest('.rr-m'); if (p && rdBase().mun.has(p.dataset.m)) { rd.selMun.has(p.dataset.m) ? rd.selMun.delete(p.dataset.m) : rd.selMun.add(p.dataset.m); renderRedre(); } return; }
-      let n = 0; rdBase().mun.forEach(m => { const [x, y] = G.P(m.lat, m.lng); if (x >= x0 && x <= x1 && y >= y0 && y <= y1) { rd.selMun.add(m.k); n++; } }); if (n) { rd.foco = ''; renderRedre(); } return; }
+      if (x1 - x0 < 3 && y1 - y0 < 3) { const ef = document.elementFromPoint(e.clientX, e.clientY), p = ef && ef.closest && ef.closest('.rr-m'); if (p && rdBase().mun.has(p.dataset.m)) { rd.selMun.has(p.dataset.m) ? rd.selMun.delete(p.dataset.m) : rd.selMun.add(p.dataset.m); const wr = $('#rr-svgw').getBoundingClientRect(); rd.popXY = [e.clientX - wr.left, e.clientY - wr.top]; rd.pop = rd.selMun.size > 0; renderRedre(); } return; }
+      let n = 0; rdBase().mun.forEach(m => { const [x, y] = G.P(m.lat, m.lng); if (x >= x0 && x <= x1 && y >= y0 && y <= y1) { rd.selMun.add(m.k); n++; } }); if (n) { const wr = $('#rr-svgw').getBoundingClientRect(); rd.popXY = [e.clientX - wr.left, e.clientY - wr.top]; rd.pop = true; rd.foco = ''; renderRedre(); } return; }
     if (pint) { const l = [...pint], k = rd.pincel; pint = null; if (!l.length) return; const B = rdBase();
       rdMudar(c => { l.forEach(mk => { c.atrib[mk] = k; B.mun.get(mk).esc.forEach(x => delete c.exc[x.codigo]); }); rdLimpar(c); }, `${l.length} município(s) pintado(s) para ${rd.cen.dres[k] ? rd.cen.dres[k].nome : ''}.`); return; }
     const era = mov; arr = null; if (era) return;
@@ -9890,8 +9890,9 @@ function rdMapaEventos(){
     if (sd) { rd.foco = rd.foco === sd.dataset.k ? '' : sd.dataset.k; return renderRedre(); }
     if (rd.modo === 'pintar') { if (!rd.pincel) toast('Escolha a DRE do pincel.', 'aviso'); return; }
     if (rd.antes) return;
-    if (p && rdBase().mun.has(p.dataset.m)) { const mk = p.dataset.m; if (e.ctrlKey || e.metaKey) { rd.selMun.has(mk) ? rd.selMun.delete(mk) : rd.selMun.add(mk); } else if (rd.selMun.size === 1 && rd.selMun.has(mk)) rd.selMun.clear(); else rd.selMun = new Set([mk]); rd.foco = ''; renderRedre(); }
-    else if (!sd && rd.selMun.size) { rd.selMun.clear(); renderRedre(); } });
+    const wr = $('#rr-svgw').getBoundingClientRect(); rd.popXY = [e.clientX - wr.left, e.clientY - wr.top];
+    if (p && rdBase().mun.has(p.dataset.m)) { const mk = p.dataset.m; if (e.ctrlKey || e.metaKey) { rd.selMun.has(mk) ? rd.selMun.delete(mk) : rd.selMun.add(mk); } else if (rd.selMun.size === 1 && rd.selMun.has(mk) && rd.pop) { rd.pop = false; } else { rd.selMun = new Set([mk]); rd.pop = true; } rd.foco = ''; renderRedre(); }
+    else if (!sd && rd.selMun.size) { rd.selMun.clear(); rd.pop = false; renderRedre(); } });
   svg.addEventListener('mousemove', e => { const p = e.target.closest('.rr-m'), tt = $('#rr-tt'); if (!tt) return; if (!p) { tt.hidden = true; return; }
     const B = rdBase(), m = B.mun.get(p.dataset.m), c = rd.cen, k = c.atrib[p.dataset.m], d = c.dres[k];
     const pN = m && d ? rdPt(c, k) : null, km = pN ? kmEntre([m.lat, m.lng], pN) : 0, f = G.feats.find(x => x.mk === p.dataset.m), orig = m && m.dre !== k ? nomeDRE(m.dre) : '';
@@ -10039,6 +10040,7 @@ function renderRedre(){
         ${rd.antes ? '<div class="rr-antes-tag"><i class="fa-solid fa-clock-rotate-left"></i>Mostrando a divisão ORIGINAL · clique em Depois para voltar ao cenário</div>' : ''}
         <div class="rr-zm"><button onclick="rdZoom(1/1.4)" title="Aproximar">+</button><button onclick="rdZoom(1.4)" title="Afastar">−</button><button onclick="rdZoom(0)" title="Mato Grosso inteiro"><i class="fa-solid fa-expand"></i></button></div>
         <div id="rr-tt" class="rr-tt" hidden></div>
+        ${rd.pop && !rd.antes && rd.selMun.size && rd.modo === 'ver' ? rdPopover(C) : ''}
       </div>
       <p class="rr-dica"><i class="fa-solid fa-hand-pointer"></i>${{ ver:'<b>Clique</b> num município para selecionar · <b>Shift+clique</b> soma à seleção · <b>Shift+arrastar</b> seleciona uma área · depois escolha o destino no painel', pintar:'<b>Pincel:</b> clique ou arraste sobre os municípios para levá-los à DRE escolhida · segure Espaço para mover o mapa', marcar:'Clique numa DRE no mapa para <b>marcar ou desmarcar</b>; depois use Fundir ou Extinguir' }[rd.modo]} · roda do mouse aproxima.</p>
     </div>`;
@@ -10117,7 +10119,7 @@ document.addEventListener('keydown', e => {
   if (typeof vistaAtual === 'undefined' || vistaAtual !== 'redre' || e.target.closest('input,textarea,select') || document.querySelector('.modal')) return;
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !e.shiftKey) { e.preventDefault(); rdDesfazer(); }
   else if ((e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === 'y' || (e.shiftKey && e.key.toLowerCase() === 'z'))) { e.preventDefault(); rdRefazer(); }
-  else if (e.key === 'Escape' && rd.selMun && rd.selMun.size) { rd.selMun.clear(); renderRedre(); }
+  else if (e.key === 'Escape' && rd.selMun && rd.selMun.size) { if (rd.pop) rd.pop = false; else rd.selMun.clear(); renderRedre(); }
   else if (e.key === 'Escape' && rd.fs && !document.fullscreenElement) rdTelaCheia(false);
   else if (e.key === ' ' && rd.modo === 'pintar') { rd.espaco = true; const w = $('#rr-svgw'); if (w) w.classList.add('pan'); e.preventDefault(); }
 });
@@ -10346,7 +10348,7 @@ function renderHistProp(){
 
 /* ===================== MOVER MUNICÍPIOS COM PAINEL E PRÉVIA (1.74.0) ===================== */
 rd.selMun = new Set(); rd.prev = '';
-function rdSelLimpar(){ rd.selMun.clear(); rd.prev = ''; renderRedre(); }
+function rdSelLimpar(){ rd.selMun.clear(); rd.prev = ''; rd.pop = false; renderRedre(); }
 function rdSelTirar(mk){ rd.selMun.delete(mk); renderRedre(); }
 function rdSelDRE(k){ const c = rdGarantir(); rdBase().mun.forEach(m => { if (c.atrib[m.k] === k) rd.selMun.add(m.k); }); renderRedre(); }
 function rdIrMun(mk){ rd.sec = 'mapa'; rd.modo = 'ver'; rd.antes = false; rd.selMun = new Set([mk]); const m = rdBase().mun.get(mk), G = rdGeo();
@@ -10406,5 +10408,36 @@ function rdDock(C, A, card){
     <div class="rr-dk-ini"><b><i class="fa-solid fa-hand-pointer"></i>Mover municípios</b><ol><li><b>Clique</b> num município no mapa (<b>Shift</b> soma vários, <b>Shift+arrastar</b> pega uma área)</li><li>Compare os <b>destinos</b>: distância, escolas e carga de cada DRE</li><li><b>Clique no destino</b> para mover — Ctrl+Z desfaz</li></ol></div>
     <div class="rr-dk-t"><b>${C.A.length} DREs no cenário</b><small>clique para destacar e ver os detalhes</small></div>
     <div class="rr-dk-l">${ordL.map(x => `<button type="button" style="--c:${x.cor}" onclick="rdFocar(${arg(x.k)})"><i class="pt"></i><span class="n">${esc(x.nome)}<small>${x.nMun} mun. · ${fmtKm(x.med)}</small></span><span class="br"><i style="width:${x.n / mx * 100}%"></i></span><b>${x.n}</b><em style="color:${corCarga(x.carga)}" title="Índice de carga">${f2(x.carga)}</em></button>`).join('')}</div>
+  </div>`;
+}
+
+/* ---------- pop-up de edição do município no mapa (1.75.0) ---------- */
+rd.pop = false; rd.popXY = null; rd.popEsc = false;
+function rdMoverEscola(cod, k){ const c = rdGarantir(), B = rdBase(), e = B.E.find(x => String(x.codigo) === String(cod)); if (!e) return;
+  rdMudar(c => { const base = c.atrib[chaveMun(e.municipio)]; if (!k || k === base) delete c.exc[cod]; else c.exc[cod] = k; }, `${e.nome}: ${k && c.dres[k] ? 'atendida por ' + c.dres[k].nome : 'segue a DRE do município'}.`); }
+function rdPopover(C){
+  const c = C.c, B = rdBase(), sel = [...rd.selMun].filter(mk => B.mun.has(mk)); if (!sel.length) return '';
+  const ms = sel.map(mk => B.mun.get(mk)), um = sel.length === 1, m = ms[0], pe = ms.reduce((t, x) => t + x.esc.length, 0) || 1;
+  const lat = ms.reduce((t, x) => t + x.lat * x.esc.length, 0) / pe, lng = ms.reduce((t, x) => t + x.lng * x.esc.length, 0) / pe;
+  const atuais = [...new Set(sel.map(mk => c.atrib[mk]))], dAt = atuais.length === 1 ? c.dres[atuais[0]] : null, sede = sel.some(mk => Object.values(c.dres).some(d => d.sede === mk));
+  const kmA = ms.reduce((t, x) => { const p = rdPt(c, c.atrib[x.k]); return t + (p ? kmEntre([x.lat, x.lng], p) * x.esc.length : 0); }, 0) / pe;
+  const dest = C.A.filter(x => x.pt && !(atuais.length === 1 && atuais[0] === x.k)).map(x => ({ x, km:ms.reduce((t, y) => t + kmEntre([y.lat, y.lng], x.pt) * y.esc.length, 0) / pe })).sort((a, b) => a.km - b.km);
+  const orig = [...new Set(ms.map(x => x.dre))], foraOrig = ms.some(x => !(c.dres[c.atrib[x.k]].orig || []).includes(x.dre));
+  const tp = {}; ms.forEach(x => x.esc.forEach(e => { const g = grupoTipo(e.tipo); tp[g] = (tp[g] || 0) + 1; }));
+  const W = 340, w = $('#rr-svgw'), ww = w ? w.clientWidth : 800, wh = w ? w.clientHeight : 600, [px, py] = rd.popXY || [ww / 2, wh / 2];
+  const gr = rd.fs && window.innerWidth > 900, xmin = gr ? 322 : 8, xmax = (gr ? ww - 412 : ww) - W - 8;
+  const left = Math.max(xmin, Math.min(xmax, px + 18 + W > xmax + W ? px - W - 18 : px + 18)), top = Math.max(gr ? 60 : 8, Math.min(wh - 440, py - 60));
+  return `<div class="rr-pop" style="left:${left}px;top:${top}px;width:${W}px" onpointerdown="event.stopPropagation()" onclick="event.stopPropagation()">
+    <header><span class="ic" style="background:${dAt ? dAt.cor : '#64748b'}"><i class="fa-solid ${um ? 'fa-map-pin' : 'fa-object-ungroup'}"></i></span><div><small>${um ? 'Município' : 'Seleção'}</small><b>${um ? esc(m.nome) : sel.length + ' municípios'}</b></div><button type="button" onclick="rd.pop=false;renderRedre()" title="Fechar (Esc)"><i class="fa-solid fa-xmark"></i></button></header>
+    <div class="rr-pop-at"><span>Hoje em</span>${atuais.map(k => `<span class="chip" style="--c:${(c.dres[k] || {}).cor}"><i class="fa-solid fa-building-flag"></i>${esc((c.dres[k] || {}).nome || '—')}</span>`).join('')}${foraOrig ? `<small>original: ${orig.map(o => esc(nomeDRE(o))).join(', ')}</small>` : ''}</div>
+    <div class="rr-pop-s"><span><b>${fmtN(pe)}</b>escolas</span><span><b>${fmtN(ms.reduce((t, x) => t + x.alunos, 0))}</b>alunos</span><span><b>${fmtKm(kmA)}</b>da sede</span></div>
+    ${Object.keys(tp).filter(t => t !== 'Regular').length ? `<div class="rr-pop-tp">${Object.entries(tp).filter(([t]) => t !== 'Regular').map(([t, n]) => `<span>${iconeTipoSVG(t, CORES_TIPO[t], 12)}${esc(t)} ${n}</span>`).join('')}</div>` : ''}
+    ${sede ? `<p class="rr-pop-av"><i class="fa-solid fa-circle-info"></i>${um ? 'É sede de DRE' : 'Há uma sede na seleção'}: para mudar, edite a DRE e troque a sede.</p>` : `
+    <div class="rr-pop-t"><b><i class="fa-solid fa-arrow-right-arrow-left"></i>Mudar para outra DRE</b></div>
+    <div class="rr-pop-d">${dest.slice(0, rd.popTodas ? 99 : 4).map(({ x, km }, i) => `<button type="button" style="--c:${x.cor}" onmouseenter="rdPrev(${arg(x.k)})" onmouseleave="rdPrev('')" onclick="rdMoverSel(${arg(x.k)})"><i class="pt"></i><span><b>${esc(x.nome)}</b>${i === 0 ? '<em>mais perto</em>' : ''}${orig.length === 1 && (x.orig || []).includes(orig[0]) ? '<em class="og">original</em>' : ''}<small>${fmtKm(km)} · ~${fmtHoras(km)} <span class="${km > kmA + 5 ? 'ruim' : km < kmA - 5 ? 'bom' : ''}">${km >= kmA ? '+' : '−'}${fmtKm(Math.abs(km - kmA))}</span> · ${x.n} escolas</small></span><i class="fa-solid fa-arrow-right go"></i></button>`).join('')}</div>
+    ${dest.length > 4 ? `<button type="button" class="rr-pop-mais" onclick="rd.popTodas=!rd.popTodas;renderRedre()">${rd.popTodas ? 'Mostrar só as 4 mais próximas' : `Ver todas as ${dest.length} DREs`}</button>` : ''}`}
+    ${um ? `<details class="rr-pop-esc" ${rd.popEsc ? 'open' : ''} ontoggle="rd.popEsc=this.open"><summary><i class="fa-solid fa-school"></i>Escolas do município (${m.esc.length})<small>pode atender uma escola por outra DRE</small></summary>
+      <div>${m.esc.slice().sort((a, b) => num(b.alunos) - num(a.alunos)).map(e => { const k = rdDreEsc(c, e); return `<label><span><b>${esc(e.nome)}</b><small>${fmtN(num(e.alunos))} alunos · ${esc(grupoTipo(e.tipo))}${e.localidade === 'RURAL' ? ' · rural' : ''}</small></span><select onchange="rdMoverEscola('${esc(String(e.codigo))}',this.value)"><option value="">${esc((c.dres[c.atrib[m.k]] || {}).nome || '')} (do município)</option>${C.A.filter(x => x.k !== c.atrib[m.k]).map(x => `<option value="${esc(x.k)}" ${k === x.k ? 'selected' : ''}>${esc(x.nome)}</option>`).join('')}</select></label>`; }).join('')}</div></details>` : ''}
+    <footer>${foraOrig ? `<button type="button" class="btn btn-sm rr-orig" onclick="rdRestMun(${arg(sel)})"><i class="fa-solid fa-clock-rotate-left"></i>Voltar à original</button>` : ''}${um && !sede ? `<button type="button" class="btn btn-s btn-sm" onclick="rdCriar(${arg(m.k)})"><i class="fa-solid fa-circle-plus"></i>Nova DRE aqui</button>` : ''}<button type="button" class="btn btn-g btn-sm" onclick="rd.pop=false;renderRedre()" title="Manter selecionado e usar o painel ao lado">Painel completo</button></footer>
   </div>`;
 }
