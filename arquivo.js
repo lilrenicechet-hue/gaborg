@@ -43,7 +43,7 @@
    GABOrg · Organização institucional da SEDUC-MT
    Front-end único. Backend: Google Apps Script + Google Sheets (Codigo.gs)
    ===================================================================== */
-const VERSAO = '1.75.0';
+const VERSAO = '1.76.0';
 const NW = 236, NH = 82, GX = 26, GY = 50, GV = 14, IND = 30;
 
 const TIPOS = {
@@ -10001,7 +10001,7 @@ function renderRedre(){
         <button class="btn btn-sm rr-orig" onclick="rdRestaurar()" ${nDif || (c.id && c.alterado) ? '' : 'disabled'} title="Voltar à estrutura original, no todo ou em partes"><i class="fa-solid fa-clock-rotate-left"></i><span>Voltar ao original</span></button>
         <button class="btn btn-s btn-sm" onclick="rdParametros()"><i class="fa-solid fa-sliders"></i><span>Parâmetros</span></button><button class="btn btn-s btn-sm btn-i" onclick="rdExportar()" title="Exportar CSV"><i class="fa-solid fa-file-csv"></i></button>
         ${ed ? `${c.id ? '<button class="btn btn-s btn-sm btn-i" onclick="rdSalvar(true)" title="Salvar como novo cenário"><i class="fa-regular fa-copy"></i></button><button class="btn btn-s btn-sm btn-i" onclick="rdExcluir()" title="Excluir cenário"><i class="fa-solid fa-trash-can"></i></button>' : ''}<button class="btn btn-p btn-sm" onclick="rdSalvar()"><i class="fa-solid fa-floppy-disk"></i>${c.id ? 'Salvar' : 'Salvar cenário'}</button>` : ''}</div>
-      <nav class="rr-passos">${[['intro', '1', 'Introdução', 'o que é, situação atual e leitura'], ['mapa', '2', 'Mapa', 'simular fundir, criar, mover'], ['vinc', '3', 'Vinculações', 'municípios, DREs e comparativos']].map(([k, n, t, d]) => `<button type="button" class="${rd.sec === k ? 'on' : ''}" onclick="rdSecao('${k}')"><span class="n">${n}</span><span><b>${t}</b><small>${d}</small></span></button>`).join('<i class="fa-solid fa-chevron-right sep"></i>')}</nav>
+      <nav class="rr-passos">${[['intro', '1', 'Introdução', 'o que é, situação atual e leitura'], ['mapa', '2', 'Mapa', 'simular fundir, criar, mover'], ['vinc', '3', 'Vinculações', 'municípios, DREs e comparativos'], ['rel', '4', 'Relatório', 'antes e depois, pronto para emitir']].map(([k, n, t, d]) => `<button type="button" class="${rd.sec === k ? 'on' : ''}" onclick="rdSecao('${k}')"><span class="n">${n}</span><span><b>${t}</b><small>${d}</small></span></button>`).join('<i class="fa-solid fa-chevron-right sep"></i>')}</nav>
     </div>`;
   // ---------- 1 · introdução ----------
   const intro = () => `<div class="rr-sec rr-anim">
@@ -10069,18 +10069,19 @@ function renderRedre(){
         <div class="adm-abas seg rr-abas">${[['dres', 'fa-table', 'Comparativo por DRE'], ['dist', 'fa-chart-bar', 'Distribuição'], ['mun', 'fa-arrow-right-arrow-left', `Municípios que mudam (${mud.length})`], ['crit', 'fa-scale-balanced', 'Critérios']].map(([k, ic, n]) => `<button class="${rd.aba === k ? 'on' : ''}" onclick="rd.aba='${k}';renderRedre()"><i class="fa-solid ${ic}"></i>${n}</button>`).join('')}</div>
         ${rd.aba === 'mun' ? mudTab() : rd.aba === 'crit' ? rdCriterios() : rd.aba === 'dist' ? distrib() : tabela()}
       </div>
-      <div class="rr-prox"><button class="btn btn-s" onclick="rdSecao('mapa')"><i class="fa-solid fa-arrow-left"></i>2 · Mapa</button>${ed ? `<button class="btn btn-p" onclick="rdSalvar()"><i class="fa-solid fa-floppy-disk"></i>Salvar cenário</button>` : ''}</div>
+      <div class="rr-prox"><button class="btn btn-s" onclick="rdSecao('mapa')"><i class="fa-solid fa-arrow-left"></i>2 · Mapa</button>${ed ? `<button class="btn btn-s" onclick="rdSalvar()"><i class="fa-solid fa-floppy-disk"></i>Salvar cenário</button>` : ''}<button class="btn btn-p" onclick="rdSecao('rel')">Próximo: 4 · Relatório<i class="fa-solid fa-arrow-right"></i></button></div>
     </div>`; };
   // ---------- tela cheia ----------
   const telaCheia = () => `<div class="rr-fsw">
       <header class="rr-fsh"><span class="rr-fs-t"><i class="fa-solid fa-object-ungroup"></i><span><small>Reestruturação das DREs</small><b>${esc(c.id ? c.nome : c.alterado ? 'Cenário em edição' : 'Estrutura atual')}</b></span></span>
         ${faixa}
         <span class="rr-fs-a"><span class="rr-hist"><button class="btn btn-g btn-sm btn-i" onclick="rdDesfazer()" ${rd.hist.length ? '' : 'disabled'} title="Desfazer (Ctrl+Z)"><i class="fa-solid fa-rotate-left"></i></button><button class="btn btn-g btn-sm btn-i" onclick="rdRefazer()" ${rd.fut.length ? '' : 'disabled'} title="Refazer (Ctrl+Y)"><i class="fa-solid fa-rotate-right"></i></button></span>
-          <button class="btn btn-sm rr-orig" onclick="rdRestaurar()" ${nDif ? '' : 'disabled'}><i class="fa-solid fa-clock-rotate-left"></i>Original</button>${ed ? `<button class="btn btn-p btn-sm" onclick="rdSalvar()"><i class="fa-solid fa-floppy-disk"></i>Salvar</button>` : ''}<button class="btn btn-s btn-sm" onclick="rdTelaCheia(false)" title="Sair da tela cheia (Esc)"><i class="fa-solid fa-down-left-and-up-right-to-center"></i>Sair</button></span></header>
+          <button class="btn btn-sm rr-orig" onclick="rdRestaurar()" ${nDif ? '' : 'disabled'}><i class="fa-solid fa-clock-rotate-left"></i>Original</button>${ed ? `<button class="btn btn-p btn-sm" onclick="rdSalvar()"><i class="fa-solid fa-floppy-disk"></i>Salvar</button>` : ''}<button class="btn btn-s btn-sm" onclick="rd.sec='rel';rdTelaCheia(false)" title="Montar o relatório antes e depois"><i class="fa-solid fa-file-lines"></i>Relatório</button><button class="btn btn-s btn-sm" onclick="rdTelaCheia(false)" title="Sair da tela cheia (Esc)"><i class="fa-solid fa-down-left-and-up-right-to-center"></i>Sair</button></span></header>
       <div class="rr-fsc">${ferramentas(true)}${mapaBox(true)}
         <aside class="rr-dock fs" id="rr-dock">${rdDock(C, A, card)}</aside></div>
     </div>`;
-  el.innerHTML = rd.fs ? telaCheia() : barra + (rd.sec === 'mapa' ? secMapa() : rd.sec === 'vinc' ? vinc() : intro());
+  el.innerHTML = rd.fs ? telaCheia() : barra + (rd.sec === 'mapa' ? secMapa() : rd.sec === 'vinc' ? vinc() : rd.sec === 'rel' ? rdRelTela() : intro());
+  if (!rd.fs && rd.sec === 'rel') rdRelPrevia();
   document.getElementById('v-redre').classList.toggle('rr-fs-on', !!rd.fs);
   rdMapaEventos(); rdAnimar(C);
 }
@@ -10439,5 +10440,135 @@ function rdPopover(C){
     ${um ? `<details class="rr-pop-esc" ${rd.popEsc ? 'open' : ''} ontoggle="rd.popEsc=this.open"><summary><i class="fa-solid fa-school"></i>Escolas do município (${m.esc.length})<small>pode atender uma escola por outra DRE</small></summary>
       <div>${m.esc.slice().sort((a, b) => num(b.alunos) - num(a.alunos)).map(e => { const k = rdDreEsc(c, e); return `<label><span><b>${esc(e.nome)}</b><small>${fmtN(num(e.alunos))} alunos · ${esc(grupoTipo(e.tipo))}${e.localidade === 'RURAL' ? ' · rural' : ''}</small></span><select onchange="rdMoverEscola('${esc(String(e.codigo))}',this.value)"><option value="">${esc((c.dres[c.atrib[m.k]] || {}).nome || '')} (do município)</option>${C.A.filter(x => x.k !== c.atrib[m.k]).map(x => `<option value="${esc(x.k)}" ${k === x.k ? 'selected' : ''}>${esc(x.nome)}</option>`).join('')}</select></label>`; }).join('')}</div></details>` : ''}
     <footer>${foraOrig ? `<button type="button" class="btn btn-sm rr-orig" onclick="rdRestMun(${arg(sel)})"><i class="fa-solid fa-clock-rotate-left"></i>Voltar à original</button>` : ''}${um && !sede ? `<button type="button" class="btn btn-s btn-sm" onclick="rdCriar(${arg(m.k)})"><i class="fa-solid fa-circle-plus"></i>Nova DRE aqui</button>` : ''}<button type="button" class="btn btn-g btn-sm" onclick="rd.pop=false;renderRedre()" title="Manter selecionado e usar o painel ao lado">Painel completo</button></footer>
+  </div>`;
+}
+
+/* ---------- 4 · Relatório antes e depois (1.76.0) ---------- */
+rd.rel = Object.assign({ titulo:'Reestruturação das Diretorias Regionais de Educação', sub:'Estudo comparativo: estrutura original e cenário proposto', obs:'', layout:'lado', escolas:true, nomes:false,
+  sec:{ resumo:true, indic:true, mapas:true, dres:true, mun:true, esc:true, comp:true, leit:true, obs:true, notas:true } }, store.get('gaborg_rd_rel', {}) || {});
+rd.rel.sec = Object.assign({ resumo:true, indic:true, mapas:true, dres:true, mun:true, esc:true, comp:true, leit:true, obs:true, notas:true }, rd.rel.sec || {});
+const RD_REL_SEC = [['resumo', 'Resumo do cenário', 'fa-align-left'], ['indic', 'Indicadores antes e depois', 'fa-table-columns'], ['mapas', 'Mapas antes e depois', 'fa-map'], ['dres', 'DREs criadas, fundidas e extintas', 'fa-building-flag'], ['mun', 'Municípios que mudam de DRE', 'fa-arrow-right-arrow-left'], ['esc', 'Escolas com vinculação própria', 'fa-school'], ['comp', 'Quadro das DREs no cenário', 'fa-table'], ['leit', 'Leitura e pontos de atenção', 'fa-lightbulb'], ['obs', 'Justificativa e observações', 'fa-comment'], ['notas', 'Notas metodológicas', 'fa-circle-info']];
+function rdRelGuardar(){ const r = rd.rel; store.set('gaborg_rd_rel', { titulo:r.titulo, sub:r.sub, layout:r.layout, escolas:r.escolas, nomes:r.nomes, sec:r.sec }); }
+const rdHtmlRuns = s => { const dec = t => t.replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#0?39;/g, "'").replace(/&amp;/g, '&'); return String(s || '').split(/<\/?b>/).map((t, i) => [dec(t), i % 2 === 1]).filter(r => r[0]); };
+/* mapa estático (SVG com atributos, serve para a prévia, impressão, Word e PDF) */
+function rdMapaRel(C, o){
+  const G = rdGeo(), B = rdBase(), c = C.c, f1 = G.f1, dx = o.dx || 0, dy = o.dy || 0, muda = o.muda || new Set();
+  const dreF = mk => c.atrib[mk] || '';
+  const mesh = topojson.mesh(MALHA_MT, G.obj, (a, b) => a !== b && dreF(chaveMun(a.properties.nome)) !== dreF(chaveMun(b.properties.nome)));
+  const mun = G.feats.map(f => { const d = c.dres[dreF(f.mk)]; return `<path d="${f.d}" fill="${d ? d.cor : '#e2e8f0'}" fill-opacity="${muda.has(f.mk) ? .92 : .42}" stroke="#ffffff" stroke-width=".6"/>`; }).join('');
+  const mv = G.feats.filter(f => muda.has(f.mk)).map(f => `<path d="${f.d}" fill="none" stroke="#0f172a" stroke-width="2.6" stroke-linejoin="round"/>`).join('');
+  const esc2 = o.escolas ? B.E.map(e => { const d = c.dres[rdDreEsc(c, e)]; if (!d) return ''; const [x, y] = G.P(e.latitude, e.longitude); return `<circle cx="${f1(x)}" cy="${f1(y)}" r="2.4" fill="${d.cor}" stroke="#ffffff" stroke-width=".4"/>`; }).join('') : '';
+  const nomes = o.nomes ? G.feats.map(f => { const m = B.mun.get(f.mk); if (!m) return ''; const [x, y] = G.P(m.lat, m.lng); return halo(f1(x), f1(y - 4), esc(f.nome), `text-anchor="middle" font-family="${FIG_FONTE}" font-size="8" fill="#334155"`); }).join('') : '';
+  const sedes = C.A.map(x => { if (!x.pt) return ''; const [sx, sy] = G.P(x.pt[0], x.pt[1]), nova = o.depois && x.orig.length !== 1;
+    return `${nova ? `<circle cx="${f1(sx)}" cy="${f1(sy)}" r="24" fill="none" stroke="#0f172a" stroke-width="2.2" stroke-dasharray="5 4"/>` : ''}<circle cx="${f1(sx)}" cy="${f1(sy)}" r="17" fill="${x.cor}" stroke="#ffffff" stroke-width="3"/><text x="${f1(sx)}" y="${f1(sy + 5)}" text-anchor="middle" font-family="${FIG_FONTE}" font-size="14" font-weight="bold" fill="#ffffff">${x.n}</text>${halo(f1(sx), f1(sy + 37), esc(x.nome.replace(/^DRE\s+/i, '')), `text-anchor="middle" font-family="${FIG_FONTE}" font-size="17" font-weight="bold" fill="#0f172a"`)}`; }).join('');
+  const cab = `<rect x="-10" y="-84" width="${G.W + 20}" height="64" rx="12" fill="${o.depois ? '#1e3a8a' : '#475569'}"/><text x="14" y="-41" font-family="${FIG_FONTE}" font-size="32" font-weight="bold" fill="#ffffff">${o.depois ? 'DEPOIS' : 'ANTES'}</text><text x="${o.depois ? 176 : 152}" y="-42" font-family="${FIG_FONTE}" font-size="24" fill="#e2e8f0">${esc(o.rotulo || '')}</text>`;
+  return `<g transform="translate(${dx},${dy})">${cab}<path d="${G.contorno}" fill="#f8fafc" stroke="none"/>${mun}<path d="${G.pathMesh(mesh)}" fill="none" stroke="#1e293b" stroke-width="1.7" stroke-linejoin="round"/>${mv}<path d="${G.contorno}" fill="none" stroke="#0f172a" stroke-width="1.8"/>${esc2}${nomes}${sedes}</g>`;
+}
+function rdRelFiguras(A, C, F){
+  const G = rdGeo(), muda = new Set(rdMudancas(C.c).filter(x => x.tipo === 'mudou').map(x => x.m.k)), W1 = G.W + 20, H1 = Math.round(G.H + 20 + 84), f1 = G.f1;
+  const rA = `estrutura original · ${A.G.nDre} DREs`, rC = `cenário · ${C.G.nDre} DREs`;
+  const ext = Object.keys(A.c.dres).filter(k => !C.c.dres[k]);
+  const leg = C.A.slice().sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')).map(x => [x.cor, `${x.nome} (${x.n})${!x.orig.length ? ' · nova' : x.orig.length > 1 ? ' · fundida' : ''}`])
+    .concat(ext.map(k => [A.c.dres[k].cor, `${A.c.dres[k].nome} · extinta/incorporada (só no ANTES)`]));
+  if (muda.size) leg.push(['#0f172a', `Contorno escuro e cor forte: município que muda de DRE (${muda.size})`]);
+  leg.push(['#ffffff', 'Círculo: sede da DRE, com o número de escolas'], ...(C.A.some(x => x.orig.length !== 1) ? [['#94a3b8', 'Anel tracejado: DRE nova ou fundida']] : []));
+  const svgDe = (w, h, corpo) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-10 -84 ${w} ${h}" width="${w}" height="${h}"><rect x="-10" y="-84" width="${w}" height="${h}" fill="#ffffff"/>${corpo}</svg>`;
+  const oA = { rotulo:rA, escolas:F.escolas, nomes:F.nomes, muda }, oC = { rotulo:rC, escolas:F.escolas, nomes:F.nomes, muda, depois:true };
+  if (F.layout === 'pagina') return [
+    { svg:svgDe(W1, H1, rdMapaRel(A, oA)), w:W1, h:H1, leg:leg.filter(l => !/nova|fundida|Anel/.test(l[1])), mapa:true, titulo:'Antes: divisão original das DREs' },
+    { svg:svgDe(W1, H1, rdMapaRel(C, oC)), w:W1, h:H1, leg, mapa:true, titulo:'Depois: divisão proposta no cenário' }];
+  const gap = 50, w = W1 * 2 + gap;
+  return [{ svg:svgDe(w, H1, rdMapaRel(A, oA) + rdMapaRel(C, Object.assign({ dx:W1 + gap }, oC)) + `<path d="M${f1(W1 - 10 + gap / 2 - 9)},${f1(G.H / 2 - 14)}l18,14l-18,14z" fill="#94a3b8"/>`), w, h:H1, leg, mapa:true, titulo:'Antes e depois: divisão das DREs' }];
+}
+function rdRelBlocos(F, emis){
+  const B = rdBase(), c = rdGarantir(), A0 = rdAtual(), A = rdCalc(A0), C = rdCalc(c), g = A.G, h = C.G, mud = rdMudancas(c), mv = mud.filter(x => x.tipo === 'mudou'), dif = rdDiferencas(c), S = F.sec;
+  const nomeCen = c.id ? c.nome : c.alterado ? 'Cenário em edição (não salvo)' : 'Estrutura atual';
+  const sinal = (d, fmt) => Math.abs(d) < 1e-9 ? 'igual' : (d > 0 ? '+' : '−') + (fmt ? fmt(Math.abs(d)) : fmtN(Math.abs(Math.round(d))));
+  const f1 = v => (v || 0).toLocaleString('pt-BR', { maximumFractionDigits:1 }), f2 = v => (v || 0).toLocaleString('pt-BR', { maximumFractionDigits:2 });
+  const cmax = L => Math.max(0, ...L.map(x => x.carga));
+  const Bl = [blocoCapa('Relatório', F.titulo || 'Reestruturação das DREs', F.sub || SISTEMA_ORG, emis, [['Cenário', nomeCen], ['DREs', `${g.nDre} → ${h.nDre}`], ['Mudanças', String(dif.total)], ['Municípios que mudam', String(mv.length)]])];
+  let n = 0; const H1 = t => Bl.push({ t:'h1', x:`${++n}. ${t}` });
+  let nfig = 0; const FIG = r => ({ t:'fig', num:++nfig, titulo:r.titulo, svg:r.svg, w:r.w, h:r.h, leg:r.leg, fonte:'Fonte: GABOrg · Reestruturação das DREs, ' + emis.quando + (emis.codigo ? ' · ' + emis.codigo : ''), paisagem:r.w > r.h * 1.15, mapa:true, pagina:F.layout === 'pagina',
+    nota:'Municípios coloridos pela DRE que os atende. Distâncias em linha reta da escola até a sede da DRE.' });
+  // DREs alteradas
+  const extK = Object.keys(A0.dres).filter(k => !c.dres[k]), incorp = k => Object.values(c.dres).find(d => (d.orig || []).length > 1 && d.orig.includes(k));
+  const linD = [];
+  Object.entries(c.dres).forEach(([k, d]) => { const o = d.orig || [], x = C.D[k], antes = o.reduce((t, q) => t + ((A.D[q] || {}).n || 0), 0);
+    let sit = ''; if (!o.length) sit = 'Criada'; else if (o.length > 1) sit = 'Fundida: ' + o.map(q => (A0.dres[q] || {}).nome || nomeDRE(q)).join(' + ');
+    else if (A0.dres[k] && (d.sede !== A0.dres[k].sede || d.nome !== A0.dres[k].nome)) sit = [d.nome !== A0.dres[k].nome ? 'Nome alterado (era ' + A0.dres[k].nome + ')' : '', d.sede !== A0.dres[k].sede ? 'Sede alterada (era ' + ((B.mun.get(A0.dres[k].sede) || {}).nome || '—') + ')' : ''].filter(Boolean).join('; ');
+    if (sit) linD.push([{ x:d.nome, b:true }, sit, x ? x.sedeNome : '—', o.length ? fmtN(antes) : '—', x ? fmtN(x.n) : '0']); });
+  extK.forEach(k => { const f = incorp(k), x = A.D[k]; if (f) return; linD.push([{ x:A0.dres[k].nome, b:true }, 'Extinta: municípios redistribuídos', x ? x.sedeNome : '—', x ? fmtN(x.n) : '0', '0']); });
+  const nCri = Object.values(c.dres).filter(d => !(d.orig || []).length).length, nFus = Object.values(c.dres).filter(d => (d.orig || []).length > 1).length, nExt = extK.filter(k => !incorp(k)).length;
+  const escMv = mv.reduce((t, x) => t + x.m.esc.length, 0), aluMv = mv.reduce((t, x) => t + x.m.alunos, 0);
+  // escolas com vinculação própria diferente da original
+  const excL = B.E.filter(e => (c.exc[e.codigo] || '') !== (A0.exc[e.codigo] || '') && c.exc[e.codigo]).map(e => [e.nome, e.municipio, (A0.dres[rdDreEsc(A0, e)] || {}).nome || nomeDRE(e.dre), (c.dres[c.exc[e.codigo]] || {}).nome || '—']);
+  if (S.resumo) { H1('Resumo do cenário');
+    Bl.push({ t:'p', x:dif.total ? [`O cenário `, [nomeCen, true], ` propõe `, [String(h.nDre), true], ` Diretorias Regionais de Educação (hoje são ${g.nDre})`, nCri || nFus || nExt ? `: ${[nCri ? nCri + ' criada(s)' : '', nFus ? nFus + ' fundida(s)' : '', nExt ? nExt + ' extinta(s)' : ''].filter(Boolean).join(', ')}` : '', `. `, mv.length ? [`${mv.length} município(s) mudam de DRE, levando ${fmtN(escMv)} escolas e ${fmtN(aluMv)} alunos. `, false] : '', `A distância média da escola até a sede passa de ${fmtKm(g.kmMed)} para `, [fmtKm(h.kmMed), true], ` e o número de escolas a mais de 200 km passa de ${fmtN(g.n200)} para `, [fmtN(h.n200), true], '.']
+      : 'O cenário ainda é igual à estrutura original: nenhuma DRE ou município foi alterado.' });
+    Bl.push({ t:'kpis', it:[['DREs', String(h.nDre), `antes ${g.nDre} · ${sinal(h.nDre - g.nDre)}`, '#1e3a8a'], ['Mudanças', fmtN(dif.total), `${mv.length} município(s) mudam de DRE`, '#7c3aed'], ['Distância média', fmtKm(h.kmMed), `antes ${fmtKm(g.kmMed)} · ${sinal(h.kmMed - g.kmMed, fmtKm)}`, '#0891b2'], ['Escolas > 200 km', fmtN(h.n200), `antes ${fmtN(g.n200)} · ${sinal(h.n200 - g.n200)}`, '#dc2626'],
+      ['Indíg./quil./campo > 200 km', fmtN(h.esp200), `antes ${fmtN(g.esp200)} · ${sinal(h.esp200 - g.esp200)}`, '#c2410c'], ['Desequilíbrio', fmtP(h.cv * 100), `antes ${fmtP(g.cv * 100)}`, '#7c3aed'], ['Deslocamento/ano', fmtRc(h.custoDesl), `antes ${fmtRc(g.custoDesl)}`, '#0f766e'], ['Maior carga', f2(cmax(C.A)), `antes ${f2(cmax(A.A))} · 1,0 = média`, '#d97706']] }); }
+  if (S.indic) { H1('Indicadores antes e depois');
+    const L = [['DREs', g.nDre, h.nDre, 'n'], ['Escolas por DRE (média)', g.mediaEsc, h.mediaEsc, 'f'], ['Maior DRE (escolas)', g.maior.n, h.maior ? h.maior.n : 0, 'n'], ['Menor DRE (escolas)', g.menor.n, h.menor ? h.menor.n : 0, 'n'], ['Desequilíbrio entre DREs', g.cv, h.cv, 'p'],
+      ['Alunos por DRE (média)', g.tot.alunos / Math.max(1, g.nDre), h.tot.alunos / Math.max(1, h.nDre), 'n'], ...(h.tot.prof ? [['Profissionais por DRE (média)', g.profMed, h.profMed, 'n']] : []), ['Distância média escola → sede', g.kmMed, h.kmMed, 'km'], ['Escolas a mais de 200 km', g.n200, h.n200, 'n'], ['Escolas a mais de 300 km', g.n300, h.n300, 'n'],
+      ['Indígenas, quilombolas e campo > 200 km', g.esp200, h.esp200, 'n'], ['Maior índice de carga', cmax(A.A), cmax(C.A), 'f'], ['Deslocamento estimado por ano', g.custoDesl, h.custoDesl, 'rs'], ...(h.custoFixo !== null ? [['Custo fixo das DREs por ano', g.custoFixo, h.custoFixo, 'rs'], ['Custo total por ano', g.custoTotal, h.custoTotal, 'rs']] : [])];
+    const fm = (v, f) => f === 'km' ? fmtKm(v) : f === 'rs' ? fmtRc(v) : f === 'p' ? fmtP(v * 100) : f === 'f' ? f2(v) : fmtN(Math.round(v));
+    Bl.push({ t:'tab', cab:['Indicador', 'Antes', 'Depois', 'Variação'], dir:[1, 2, 3], lin:L.map(([r, a, b, f]) => { const d = b - a; return [r, fm(a, f), { x:fm(b, f), b:true }, Math.abs(d) < 1e-9 ? 'igual' : (d > 0 ? '+' : '−') + fm(Math.abs(d), f)]; }) }); }
+  if (S.mapas) { H1('Mapas antes e depois'); rdRelFiguras(A, C, F).forEach(r => Bl.push(FIG(r))); }
+  if (S.dres) { H1('DREs criadas, fundidas e extintas');
+    Bl.push(linD.length ? { t:'tab', cab:['DRE', 'Mudança', 'Sede', 'Escolas antes', 'Escolas depois'], dir:[3, 4], lin:linD } : { t:'p', x:'Nenhuma DRE foi criada, fundida, extinta, renomeada ou teve a sede alterada.' }); }
+  if (S.mun) { H1('Municípios que mudam de DRE');
+    if (mv.length) { Bl.push({ t:'p', x:[[String(mv.length), true], ` município(s) passam para outra DRE, com ${fmtN(escMv)} escolas e ${fmtN(aluMv)} alunos.`, mud.length > mv.length ? ` Outros ${mud.length - mv.length} município(s) continuam com as mesmas escolas, mas a DRE deles foi fundida ou teve a sede alterada.` : ''] });
+      Bl.push({ t:'tab', pq:true, cab:['Município', 'Escolas', 'Alunos', 'DRE antes', 'DRE depois', 'Dist. antes', 'Dist. depois', 'Variação'], dir:[1, 2, 5, 6, 7], lin:mv.slice().sort((a, b) => a.m.nome.localeCompare(b.m.nome, 'pt-BR')).map(x => { const d = x.kmN - x.kmA; return [{ x:x.m.nome, b:true }, fmtN(x.m.esc.length), fmtN(x.m.alunos), (A0.dres[x.de] || {}).nome || nomeDRE(x.de), x.nomePara, fmtKm(x.kmA), fmtKm(x.kmN), { x:sinal(d, fmtKm), cor:Math.abs(d) < 5 ? '' : d > 0 ? '#fee2e2' : '#dcfce7' }]; }) }); }
+    else Bl.push({ t:'p', x:'Nenhum município mudou de DRE neste cenário.' }); }
+  if (S.esc && excL.length) { H1('Escolas com vinculação própria');
+    Bl.push({ t:'p', x:`${excL.length} escola(s) ficam numa DRE diferente da do seu município no cenário.` }, { t:'tab', pq:true, cab:['Escola', 'Município', 'DRE antes', 'DRE no cenário'], lin:excL }); }
+  if (S.comp) { H1('Quadro das DREs no cenário');
+    Bl.push({ t:'tab', pq:true, cab:['DRE', 'Sede', 'Escolas', 'Var.', 'Alunos', ...(h.tot.prof ? ['Profis.'] : []), 'Munic.', 'Dist. média', '> 200 km', 'Carga'], dir:[2, 3, 4, 5, 6, 7, 8, 9],
+      lin:C.A.slice().sort((a, b) => b.n - a.n).map(x => { const antes = x.orig.reduce((t, q) => t + ((A.D[q] || {}).n || 0), 0), d = x.n - antes;
+        return [{ x:x.nome, b:true }, x.sedeNome, fmtN(x.n), x.orig.length ? (d ? (d > 0 ? '+' : '−') + fmtN(Math.abs(d)) : 'igual') : 'nova', fmtN(x.alunos), ...(h.tot.prof ? [fmtN(Math.round(x.prof))] : []), String(x.nMun), fmtKm(x.med), fmtN(x.n200), { x:f2(x.carga), cor:x.carga >= 1.4 ? '#fee2e2' : x.carga >= 1.15 ? '#fef3c7' : '' }]; }) },
+      { t:'nota', x:'Var.: diferença de escolas em relação à DRE original (nas fundidas, soma das DREs de origem). Carga: índice que combina escolas, alunos, profissionais e deslocamento; 1,0 é a média das DREs do cenário.' }); }
+  if (S.leit) { H1('Leitura e pontos de atenção'); Bl.push({ t:'alertas', it:rdLeitura(A, C).map(([t, x]) => [t, rdHtmlRuns(x)]) }); }
+  const obs = (F.obs || '').trim() || (c.obs || '').trim();
+  if (S.obs && obs) { H1('Justificativa e observações'); obs.split(/\n+/).forEach(p => Bl.push({ t:'p', x:p })); }
+  if (S.notas) { H1('Notas metodológicas');
+    Bl.push({ t:'lista', it:[['Documento de simulação: o cenário não altera a estrutura oficial das DREs nem a base de escolas.'], ['A unidade de mudança é o município: as escolas de um município acompanham a DRE dele, salvo as escolas com vinculação própria.'], ['Distâncias em linha reta entre a escola e o município-sede da DRE; por estrada, considere cerca de 1,3 vez esse valor.'], [`Índice de carga: ${g.PES[2] ? '35% escolas, 25% alunos, 20% profissionais e 20% deslocamento' : '50% escolas, 30% alunos e 20% deslocamento'}, comparado com a média das DREs.`], ['Desequilíbrio: desvio padrão dividido pela média de escolas por DRE; quanto menor, mais parecidas são as DREs.'], [`Profissionais e equipes aparecem só como quantidades${B.profInf < B.E.length ? '; as escolas sem o número informado foram estimadas pela média de alunos por profissional' : ''}. O relatório não traz nomes de servidores.`]] }); }
+  if (emis) Bl.push({ t:'selo', codigo:emis.codigo, data:emis.data, quando:emis.quando, por:emis.por });
+  return Bl;
+}
+function rdRelPrevia(){
+  const d = document.getElementById('rr-rel-doc'); if (!d) return; garantirEstiloRel();
+  try { const B = rdRelBlocos(rd.rel, emisPrevia('REL')); d.innerHTML = docHTML(B, { cabecalho:rd.rel.titulo }); const i = document.getElementById('rr-rel-info'); if (i) i.textContent = `${B.filter(b => b.t === 'h1').length} seções · ${B.filter(b => b.t === 'fig').length} mapa(s) · ${B.filter(b => b.t === 'tab').length} tabela(s)`; }
+  catch (e) { d.innerHTML = `<p style="color:#dc2626">Erro ao montar: ${esc(e.message)}</p>`; console.error(e); }
+}
+let rdRelT = 0;
+function rdRelCampo(k, v){ rd.rel[k] = v; rdRelGuardar(); clearTimeout(rdRelT); rdRelT = setTimeout(rdRelPrevia, ['titulo', 'sub', 'obs'].includes(k) ? 350 : 0); }
+function rdRelSec(k, v){ rd.rel.sec[k] = v; rdRelGuardar(); rdRelPrevia(); }
+function rdRelEmitir(formato){
+  if (!podeExtra('documentos')) return toast('O seu perfil não emite documentos. Peça a um Administrador ou ao Gabinete.', 'aviso');
+  if (!Object.values(rd.rel.sec).some(Boolean)) return toast('Escolha ao menos uma parte do relatório.', 'aviso');
+  const F = JSON.parse(JSON.stringify(rd.rel)), c = rdGarantir();
+  return emitirDoc({ tipo:'REL', titulo:F.titulo || 'Reestruturação das DREs', formato, nomeArq:'reestruturacao-dres', montar:e => rdRelBlocos(F, e), detalhe:`Reestruturação das DREs · ${c.id ? c.nome : 'cenário não salvo'} · ${Object.keys(c.dres).length} DREs` });
+}
+function rdRelTela(){
+  const r = rd.rel, c = rdGarantir(), dif = rdDiferencas(c), pode = podeExtra('documentos');
+  return `<div class="rr-sec rr-anim">
+    <h3 class="rr-st"><span class="n">4</span>Relatório antes e depois</h3>
+    <p class="rr-sub">Monte o relatório do cenário com os mapas de antes e depois, as mudanças feitas e os indicadores. A prévia ao lado é o documento que será emitido; ao emitir, ele recebe um código de verificação.</p>
+    ${dif.total ? '' : '<div class="rr-rel-av"><i class="fa-solid fa-circle-info"></i>Este cenário ainda é igual à estrutura original. Faça as mudanças no <b>2 · Mapa</b> para o relatório mostrar o antes e o depois.</div>'}
+    <div class="rr-rel">
+      <div class="cartao rr-rel-cfg">
+        <label><span class="rot">Título</span><input class="campo" value="${esc(r.titulo)}" oninput="rdRelCampo('titulo',this.value)"></label>
+        <label><span class="rot">Subtítulo</span><input class="campo" value="${esc(r.sub)}" oninput="rdRelCampo('sub',this.value)"></label>
+        <div class="rr-rel-g"><span class="rot">Partes do relatório</span>${RD_REL_SEC.map(([k, t, ic]) => `<label class="rr-rel-ck"><input type="checkbox" ${r.sec[k] ? 'checked' : ''} onchange="rdRelSec('${k}',this.checked)"><i class="fa-solid ${ic}"></i>${t}</label>`).join('')}</div>
+        <div class="rr-rel-g"><span class="rot">Mapas</span>
+          <div class="adm-abas seg rr-rel-lay">${[['lado', 'fa-table-columns', 'Lado a lado'], ['pagina', 'fa-file', 'Um por página']].map(([k, ic, t]) => `<button type="button" class="${r.layout === k ? 'on' : ''}" onclick="rd.rel.layout='${k}';rdRelGuardar();this.parentNode.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b===this));rdRelPrevia()"><i class="fa-solid ${ic}"></i>${t}</button>`).join('')}</div>
+          <label class="rr-rel-ck"><input type="checkbox" ${r.escolas ? 'checked' : ''} onchange="rdRelCampo('escolas',this.checked)">Mostrar as escolas</label>
+          <label class="rr-rel-ck"><input type="checkbox" ${r.nomes ? 'checked' : ''} onchange="rdRelCampo('nomes',this.checked)">Nomes dos municípios</label></div>
+        <label><span class="rot">Justificativa e observações <small>${c.obs ? 'vazio usa a observação do cenário' : 'opcional'}</small></span><textarea class="campo" rows="4" placeholder="${esc(c.obs || 'Por que propor este cenário, premissas, quem pediu...')}" oninput="rdRelCampo('obs',this.value)">${esc(r.obs)}</textarea></label>
+        <div class="rm-emit rm-emit-fixo">${pode ? `<button class="btn btn-p" onclick="rdRelEmitir('pdf')"><i class="fa-solid fa-file-pdf"></i>Baixar PDF</button><button class="btn btn-s" onclick="rdRelEmitir('print')"><i class="fa-solid fa-print"></i>Imprimir</button><button class="btn btn-s" onclick="rdRelEmitir('word')"><i class="fa-solid fa-file-word"></i>Word</button>` : '<span class="mut"><i class="fa-solid fa-lock"></i> O seu perfil pode ver a prévia, mas não emite documentos.</span>'}</div>
+      </div>
+      <div class="re-papel"><div class="rm-barra-prev"><span><i class="fa-solid fa-eye"></i>Prévia</span><span id="rr-rel-info"></span></div><div id="rr-rel-doc" class="rm-folha"></div></div>
+    </div>
+    <div class="rr-prox"><button class="btn btn-s" onclick="rdSecao('vinc')"><i class="fa-solid fa-arrow-left"></i>3 · Vinculações</button></div>
   </div>`;
 }
