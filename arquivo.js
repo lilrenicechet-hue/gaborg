@@ -43,7 +43,7 @@
    GABOrg · Organização institucional da SEDUC-MT
    Front-end único. Backend: Google Apps Script + Google Sheets (Codigo.gs)
    ===================================================================== */
-const VERSAO = '1.76.0';
+const VERSAO = '1.77.0';
 const NW = 236, NH = 82, GX = 26, GY = 50, GV = 14, IND = 30;
 
 const TIPOS = {
@@ -6005,7 +6005,7 @@ function docHTML(blocos, o){
       case 'legenda': return `<div class="d-leg">${b.it.map(([c, t, f]) => `<span>${f ? `<svg viewBox="0 0 12 12" width="11" height="11">${simbolo(f, 6, 6, 5.6, c)}</svg>` : `<i style="background:${c}"></i>`}${esc(t)}</span>`).join('')}</div>`;
       case 'fig': return `<figure class="d-fig ${b.paisagem ? 'pais' : ''}"><figcaption>Figura ${b.num} – ${esc(b.titulo)}</figcaption><div class="d-fig-img">${b.svg}</div>${b.leg && b.leg.length ? `<div class="d-leg"><b>Legenda</b>${b.leg.map(([c, t, f]) => `<span>${f ? `<svg viewBox="0 0 12 12" width="11" height="11">${simbolo(f, 6, 6, 5.6, c)}</svg>` : `<i style="background:${c}"></i>`}${esc(t)}</span>`).join('')}</div>` : ''}${b.nota ? `<p class="d-nota">${esc(b.nota)}</p>` : ''}<p class="d-fonte">${esc(b.fonte || '')}</p></figure>`;
       case 'ass': return `<p class="d-ass">______________________________________<br><b>${esc(b.x)}</b>${b.sub ? '<br>' + esc(b.sub) : ''}</p>`;
-      case 'selo': return `<div class="d-aut"><div>${seloSVG(b.codigo, b.data, 110)}</div><div><b>Autenticação</b><p>Documento gerado pelo ${esc(SISTEMA_NOME)} em ${esc(b.quando)}${b.por ? ' por ' + esc(b.por) : ''}.</p><p>Código de verificação: <b>${esc(b.codigo)}</b></p><p class="pq">Para conferir, abra o GABOrg › Relatórios e minutas › Verificar código.</p></div></div>`;
+      case 'selo': return `<div class="d-aut"><div>${seloSVG(b.codigo, b.data, 110)}</div><div><b>Autenticação</b><p>Documento gerado pelo ${esc(SISTEMA_NOME)} em ${esc(b.quando)}${b.por ? ' por ' + esc(b.por) : ''}.</p><p>Código de verificação: <b>${esc(b.codigo)}</b></p><p class="pq">Para conferir, abra o GABOrg › Relatórios e minutas › Verificar código.</p>${filtrosSelo(b, blocos).length ? `<p class="pq"><b>Opções utilizadas:</b> ${filtrosSelo(b, blocos).map(([r, v]) => esc(r) + ': ' + esc(v)).join(' · ')}</p>` : ''}</div></div>`;
     } return '';
   });
   const capaPrim = blocos[0] && blocos[0].t === 'capa' && blocos[0].tipoNome ? h[0] : '', hr = (capaPrim ? h.slice(1) : h).join('');
@@ -6021,16 +6021,13 @@ const ESTILO_REL = `.d-fig{margin:12px 0 18px;page-break-inside:avoid;border:1px
 .d-cab-l{display:flex;align-items:center;gap:9px}.d-cab-l svg{flex:none}.d-cab-l b{color:#fff;font-size:13pt;font-weight:900;letter-spacing:-.02em;line-height:1}.d-cab-l b i{font-style:normal;color:#7dd3fc}.d-cab-l small{display:block;font-size:7pt;font-weight:400;color:#bfdbfe;letter-spacing:0;margin-top:2px}.d-cab-r{text-align:right;color:#fff;font-weight:600}
 .d-capa{text-align:center;padding:30px 0 10px;page-break-after:always}.d-capa-sup b{display:block;font-size:13pt;color:#1e3a8a}.d-capa-sup span{font-size:9.5pt;color:#475569}
 .d-capa h1{font-size:22pt;margin:60px 0 8px;color:#0f172a}.d-sub{font-size:12pt;color:#475569;text-align:center}.d-capa-selo{margin:40px 0}
-.d-capa.nova{position:relative;text-align:center;color:#fff;padding:26px 30px 18px;border-radius:14px;background:#0b1222;background:radial-gradient(600px 380px at 18% 0%,#1d4ed8 0%,transparent 62%),radial-gradient(520px 380px at 100% 100%,#0e7490 0%,transparent 58%),#0b1222;-webkit-print-color-adjust:exact;print-color-adjust:exact;page-break-after:always;break-after:page}
-.dc-topo b{display:block;font-size:9.5pt;letter-spacing:.14em}.dc-topo span{font-size:9pt;color:#bfdbfe}
-.dc-hero{margin:22px 0 18px}.dc-hero>svg{display:block;margin:0 auto 10px}.dc-marca{font-size:44pt;font-weight:900;letter-spacing:-.04em;line-height:1}.dc-marca i{font-style:normal;color:#7dd3fc}.dc-slogan{font-size:10pt;font-weight:700;letter-spacing:.32em;color:#bfdbfe;margin-top:6px}
-.dc-nums{display:flex;justify-content:center;gap:26px;margin:14px 0 18px}.dc-nums span{display:flex;flex-direction:column;font-size:6.8pt;color:#93c5fd;letter-spacing:.08em;text-transform:uppercase}.dc-nums b{font-size:17pt;color:#fff;letter-spacing:0;text-transform:none}
-.dc-pill{display:inline-block;padding:4px 16px;border-radius:99px;background:rgba(30,64,175,.55);border:1px solid #60a5fa;font-size:7.5pt;font-weight:700;letter-spacing:.16em;color:#dbeafe}
-.d-capa.nova h1{font-size:21pt;color:#fff;margin:10px 0 4px;line-height:1.15}.dc-sub{color:#93c5fd!important;font-size:9.5pt;text-align:center!important;margin:0}
-.dc-card{background:#fff;color:#0f172a;border-radius:14px;border-top:5px solid #22d3ee;padding:18px 20px 12px;text-align:left;box-shadow:0 10px 30px -10px rgba(0,0,0,.5)}
-.dc-id{display:flex;gap:18px;align-items:center}.dc-selo{flex:none}.dc-info{flex:1;display:grid;grid-template-columns:1fr 1fr;gap:10px 16px}.dc-info .lg{grid-column:1/-1}.dc-info small,.dc-fil small{display:block;font-size:6.5pt;color:#64748b;letter-spacing:.06em;text-transform:uppercase}.dc-info b{font-size:11pt;color:#0f2557}.dc-info .lg b{font-size:12.5pt}
-.dc-fil{border-top:1px solid #e2e8f0;margin-top:14px;padding-top:10px}.dc-fil h4{margin:0 0 8px;font-size:7.5pt;letter-spacing:.12em;text-transform:uppercase;color:#1e3a8a}.dc-fil>div{display:grid;grid-template-columns:1fr 1fr;gap:6px 14px}.dc-fil p{margin:0!important;padding-left:8px;border-left:3px solid var(--c);text-align:left!important}.dc-fil b{font-size:8.5pt}
-.dc-aut{font-size:7pt;color:#64748b;text-align:center!important;margin:10px 0 0!important}.dc-aut b{color:#1e3a8a}.dc-pe{font-size:7.5pt;color:#93c5fd;margin-top:14px}
+.d-capa.nova{position:relative;text-align:center;color:#0f172a;background:#fff;min-height:880px;display:flex;flex-direction:column;justify-content:space-between;padding:34px 30px 26px;overflow:hidden;-webkit-print-color-adjust:exact;print-color-adjust:exact;page-break-after:always;break-after:page}
+.dc-mapa{position:absolute;left:11%;right:11%;top:27%;z-index:0}.dc-mapa svg{width:100%;height:auto;display:block}.d-capa.nova>div:not(.dc-mapa){position:relative;z-index:1}
+.dc-topo svg{display:block;margin:0 auto 12px}.dc-topo b{display:block;font-size:9.5pt;letter-spacing:.16em;color:#1e3a8a}.dc-topo span{display:block;font-size:9pt;color:#64748b;margin-top:2px}
+.dc-tipo{display:block;font-size:8pt;letter-spacing:.32em;color:#64748b;font-weight:bold}.d-capa.nova h1{font-size:24pt;color:#1e3a8a;margin:10px 0 0;line-height:1.15}
+.dc-fio{display:block;width:70px;height:2px;background:#1e3a8a;margin:14px auto}.dc-sub{color:#475569!important;font-size:10.5pt;text-align:center!important;margin:0}
+.dc-pe b{display:block;font-size:10pt;font-weight:normal;color:#334155}.dc-pe span{display:block;font-size:7.5pt;color:#94a3b8;margin-top:4px}
+@media print{.d-capa.nova{min-height:0;height:24cm;padding:0}}
 .d-capa-tab{margin:0 auto;border-collapse:collapse;min-width:60%;font-size:10pt}.d-capa-tab th{text-align:left;color:#475569;font-weight:normal;padding:5px 12px;border-bottom:1px solid #e2e8f0}.d-capa-tab td{text-align:left;font-weight:bold;padding:5px 12px;border-bottom:1px solid #e2e8f0}
 .d-h1{font-size:15pt;color:#1e3a8a;border-bottom:2px solid #1e3a8a;padding-bottom:4px;margin:22px 0 10px}.minuta .d-h1{border:0;color:#000;text-align:center;font-size:13pt}
 .d-h2{font-size:12pt;color:#0f172a;margin:16px 0 6px}.minuta .d-h2{text-align:center;text-transform:uppercase}
@@ -6050,6 +6047,7 @@ function numerosCapa(){
     return [[fmtN(X.lista.length), 'escolas'], [fmtN(X.dres.length), 'DREs'], [fmtN(mun), 'municípios'], [fmtN(setoresOficiais().filter(s => s.status !== 'Extinto').length), 'setores']]; }
   catch (e) { return [['631', 'escolas'], ['13', 'DREs'], ['142', 'municípios']]; }
 }
+const filtrosSelo = (b, B) => b.filtros || (B && B[0] && B[0].t === 'capa' && B[0].filtros) || [];
 function blocoCapa(tipoNome, titulo, sub, emis, filtros){
   const d = new Date(), dia = d.toLocaleDateString('pt-BR', { weekday:'long' });
   return { t:'capa', tipoNome, titulo, sub:sub || SISTEMA_ORG, codigo:emis.codigo, data:emis.data, quando:emis.quando, dia:dia.charAt(0).toUpperCase() + dia.slice(1),
@@ -6091,47 +6089,32 @@ function fundoCapaSVG(PW, PH, G){
     <rect x="${G.fx}" y="${PH - 46}" width="${G.fw}" height=".6" fill="#93c5fd" fill-opacity=".35"/></svg>`;
 }
 function capaPDF(b, PW, PH){
-  const land = PW > PH, A = (x, y, w, c) => ({ absolutePosition:{ x, y }, table:{ widths:[w], body:[[c]] }, layout:{ hLineWidth:() => 0, vLineWidth:() => 0, paddingLeft:() => 0, paddingRight:() => 0, paddingTop:() => 0, paddingBottom:() => 0 } });
-  const hx = land ? 30 : 40, hw = land ? 400 : PW - 80, cx = hx + hw / 2;
-  const G = land ? { ic:52, icY:84, brY:142, br:44, slY:196, nmY:222, pillY:292, tiY:320, tiMax:3, card:{ x:452, y:34, w:PW - 486, h:PH - 68 }, artX:-40, artY:300, artK:.75, art2X:560, art2Y:-60, art2K:.5 }
-                 : { ic:60, icY:80, brY:148, br:50, slY:208, nmY:236, pillY:304, tiY:332, tiMax:2, card:{ x:36, y:430, w:PW - 72, h:PH - 430 - 62 }, artX:330, artY:-40, artK:.55, art2X:-90, art2Y:560, art2K:.5 };
-  const k = G.card, tipo = String(b.tipoNome || 'Documento').toUpperCase(); G.cx = cx; G.pill = Math.max(110, tipo.length * 6.4 + 34); G.fx = hx; G.fw = hw;
-  k.sep = land ? 182 : 146;
-  let tf = 21, cpl = hw / (tf * .53), ln = Math.ceil(String(b.titulo).length / cpl); if (ln > G.tiMax) { tf = 16.5; cpl = hw / (tf * .53); ln = Math.min(G.tiMax + 1, Math.ceil(String(b.titulo).length / cpl)); }
-  const N = [];
-  N.push(A(hx, 34, hw, { stack:[{ text:'SECRETARIA DE ESTADO DE EDUCAÇÃO', bold:true, fontSize:9.5, color:'#ffffff', characterSpacing:1.3 }, { text:'Gabinete do Secretário', fontSize:9, color:'#bfdbfe', margin:[0, 2, 0, 0] }], alignment:'center' }));
-  N.push({ svg:logoPDF(G.ic), width:G.ic, height:G.ic, absolutePosition:{ x:cx - G.ic / 2, y:G.icY } });
-  N.push(A(hx, G.brY, hw, { text:[{ text:'GAB', color:'#ffffff' }, { text:'Org', color:'#7dd3fc' }], bold:true, fontSize:G.br, alignment:'center', characterSpacing:-1, lineHeight:1 }));
-  N.push(A(hx, G.slY, hw, { text:'ORGANIZAÇÃO INSTITUCIONAL', bold:true, fontSize:10, color:'#bfdbfe', characterSpacing:3.2, alignment:'center' }));
-  const nums = b.nums || [], nw = 78; N.push(A(cx - nums.length * nw / 2, G.nmY, nums.length * nw, { columns:nums.map(([v, r]) => ({ width:nw, stack:[{ text:v, bold:true, fontSize:17, color:'#ffffff', alignment:'center', lineHeight:1 }, { text:r.toUpperCase(), fontSize:6.5, color:'#93c5fd', characterSpacing:.8, alignment:'center', margin:[0, 3, 0, 0] }] })), columnGap:0 }));
-  N.push(A(cx - G.pill / 2, G.pillY + 6, G.pill, { text:tipo, bold:true, fontSize:7.5, color:'#dbeafe', characterSpacing:1.5, alignment:'center', lineHeight:1 }));
-  N.push(A(hx, G.tiY, hw, { stack:[{ text:b.titulo, bold:true, fontSize:tf, color:'#ffffff', alignment:'center', lineHeight:1.12 }, { text:b.sub || '', fontSize:9.5, color:'#93c5fd', alignment:'center', margin:[0, 6, 0, 0] }] }));
-  // cartão
-  const cel = (r, v, f) => ({ stack:[{ text:r.toUpperCase(), fontSize:6.3, color:'#64748b', characterSpacing:.6 }, { text:String(v), bold:true, fontSize:f || 10.5, color:'#0f2557', margin:[0, 2, 0, 0] }] });
-  const sel = land ? 100 : 116, ix = k.x + 22 + sel + 18, iw = k.x + k.w - 20 - ix;
-  N.push({ svg:seloSVG(b.codigo, b.data, sel), width:sel, height:sel, absolutePosition:{ x:k.x + 20, y:k.y + 26 } });
-  if (land) { [['Dia', b.dia], ['Data', b.data], ['Hora', b.hora], ['Emitido por', b.por]].forEach(([r, v], i) => N.push(A(ix, k.y + 24 + i * 28, iw, cel(r, cortaTxt(v, 34), 10)))); N.push(A(k.x + 20, k.y + 142, k.w - 40, { columns:[cel('Código de verificação', b.codigo, 12), cel('Tipo de documento', b.tipoNome, 10)] })); }
-  else { const cw = iw / 2; [[['Dia', b.dia], ['Data', b.data]], [['Hora', b.hora], ['Emitido por', cortaTxt(b.por, 30)]]].forEach((l, i) => N.push(A(ix, k.y + 26 + i * 38, iw, { columns:l.map(([r, v]) => Object.assign(cel(r, v), { width:cw })) }))); N.push(A(ix, k.y + 26 + 76, iw, cel('Código de verificação', b.codigo, 12.5))); }
-  const fy = k.y + k.sep + 12, F = b.filtros || [], rh = land ? 25 : 21, maxR = Math.floor((k.y + k.h - 28 - (fy + 18)) / rh), col = F.length > maxR * 2 && !land ? 3 : 2, fwc = (k.w - 40 - 14 * (col - 1)) / col, cap = maxR * col;
-  N.push(A(k.x + 20, fy, k.w - 40, { columns:[{ text:'FILTROS E OPÇÕES UTILIZADOS', bold:true, fontSize:7.5, color:'#1e3a8a', characterSpacing:1 }, { text:`${F.length} item(ns)`, fontSize:7, color:'#94a3b8', alignment:'right' }] }));
-  const L = F.length > cap ? F.slice(0, cap - 1).concat([['…', `e mais ${F.length - cap + 1} opção(ões)`]]) : F;
-  L.forEach(([r, v], i) => { const c = i % col, l = Math.floor(i / col); N.push(A(k.x + 20 + c * (fwc + 14), fy + 18 + l * rh, fwc, { columns:[{ canvas:[{ type:'rect', x:0, y:1, w:3, h:rh - 6, r:1.5, color:['#3b82f6', '#0e7490', '#7c3aed', '#16a34a', '#d97706', '#db2777'][i % 6] }], width:9 }, { stack:[{ text:String(r).toUpperCase(), fontSize:6, color:'#64748b', characterSpacing:.5 }, { text:cortaTxt(v, Math.floor(fwc / 4.4)), bold:true, fontSize:8.2, color:'#0f172a', margin:[0, 1, 0, 0] }] }] })); });
-  N.push(A(k.x + 20, k.y + k.h - 22, k.w - 40, { text:[{ text:'Autenticidade: ', bold:true, color:'#1e3a8a' }, { text:'confira o código no GABOrg › Relatórios e minutas › Verificar código.', color:'#64748b' }], fontSize:7, alignment:'center' }));
-  const pe = { stack:[{ text:'Governo de Mato Grosso · Secretaria de Estado de Educação', fontSize:7.5, color:'#93c5fd', alignment:'center' }, { text:'Documento gerado pelo GABOrg · ' + b.codigo, fontSize:6.5, color:'#64748b', alignment:'center', margin:[0, 2, 0, 0] }], margin:[hx, 12, PW - hx - hw, 0] };
-  return { bg:fundoCapaSVG(PW, PH, G), nodes:N, pe };
+  const land = PW > PH, A = (x, y, w, c) => ({ absolutePosition:{ x, y }, table:{ widths:[w], body:[[c]] }, layout:'noBorders' }), cx = PW / 2, hw = land ? 560 : PW - 120, hx = cx - hw / 2;
+  const G = land ? { ic:46, icY:44, orY:102, mpW:310, mpY:150, tpY:222, peY:PH - 104 } : { ic:56, icY:70, orY:138, mpW:450, mpY:232, tpY:356, peY:PH - 118 };
+  const tipo = String(b.tipoNome || 'Documento').toUpperCase(), t = String(b.titulo || ''), tf = t.length > 70 ? 19 : t.length > 40 ? 22 : 25;
+  const N = [{ svg:iconeCapaSVG(G.ic), width:G.ic, height:G.ic, absolutePosition:{ x:cx - G.ic / 2, y:G.icY } },
+    A(hx, G.orY, hw, { stack:[{ text:'SECRETARIA DE ESTADO DE EDUCAÇÃO', bold:true, fontSize:9.5, color:'#1e3a8a', characterSpacing:1.6 }, { text:'Gabinete do Secretário', fontSize:9, color:'#64748b', margin:[0, 3, 0, 0] }], alignment:'center' }),
+    A(hx, G.tpY, hw, { stack:[{ text:tipo, bold:true, fontSize:8, color:'#64748b', characterSpacing:3 }, { text:t, bold:true, fontSize:tf, color:'#1e3a8a', lineHeight:1.12, margin:[0, 10, 0, 0] }, { columns:[{ width:'*', text:'' }, { width:70, canvas:[{ type:'line', x1:0, y1:0, x2:70, y2:0, lineWidth:2, lineColor:'#1e3a8a' }] }, { width:'*', text:'' }], margin:[0, 14, 0, 14] }, { text:b.sub || '', fontSize:10.5, color:'#475569' }], alignment:'center' }),
+    A(hx, G.peY, hw, { stack:[{ text:'Cuiabá-MT, ' + dataExtensa(b.data), fontSize:10, color:'#334155' }, { text:`Código de verificação ${b.codigo} · ${SISTEMA_NOME}`, fontSize:7.5, color:'#94a3b8', margin:[0, 4, 0, 0] }], alignment:'center' })];
+  const mp = mapaCapaSVG(); let bg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${PW} ${PH}" width="${PW}" height="${PH}"><rect width="${PW}" height="${PH}" fill="#ffffff"/>`;
+  if (mp) { const G0 = rdGeo(), k = G.mpW / (G0.W + 20); bg += `<g transform="translate(${cx - G.mpW / 2},${G.mpY}) scale(${k}) translate(10,10)">${mp.replace(/^<svg[^>]*>/, '').replace(/<\/svg>$/, '')}</g>`; }
+  return { bg:bg + '</svg>', nodes:N, pe:null };
 }
 /* capa em HTML (prévia, impressão e Word) */
 function capaHTML(b){
-  const F = b.filtros || [], nums = b.nums || [];
-  return `<div class="d-capa nova"><div class="dc-topo"><b>SECRETARIA DE ESTADO DE EDUCAÇÃO</b><span>Gabinete do Secretário</span></div>
-    <div class="dc-hero">${logoPDF(58)}<div class="dc-marca">GAB<i>Org</i></div><div class="dc-slogan">ORGANIZAÇÃO INSTITUCIONAL</div>
-    <div class="dc-nums">${nums.map(([v, r]) => `<span><b>${esc(v)}</b>${esc(r)}</span>`).join('')}</div>
-    <span class="dc-pill">${esc(String(b.tipoNome || 'Documento').toUpperCase())}</span><h1>${esc(b.titulo)}</h1><p class="dc-sub">${esc(b.sub || '')}</p></div>
-    <div class="dc-card"><div class="dc-id"><div class="dc-selo">${seloSVG(b.codigo, b.data, 116)}</div><div class="dc-info">
-      <div><small>Dia</small><b>${esc(b.dia || '')}</b></div><div><small>Data</small><b>${esc(b.data || '')}</b></div><div><small>Hora</small><b>${esc(b.hora || '')}</b></div><div><small>Emitido por</small><b>${esc(b.por || '—')}</b></div><div class="lg"><small>Código de verificação</small><b>${esc(b.codigo)}</b></div></div></div>
-      ${F.length ? `<div class="dc-fil"><h4>Filtros e opções utilizados</h4><div>${F.map(([r, v], i) => `<p style="--c:${['#3b82f6', '#0e7490', '#7c3aed', '#16a34a', '#d97706', '#db2777'][i % 6]}"><small>${esc(r)}</small><b>${esc(v)}</b></p>`).join('')}</div></div>` : ''}
-      <p class="dc-aut"><b>Autenticidade:</b> confira o código no GABOrg › Relatórios e minutas › Verificar código.</p></div>
-    <div class="dc-pe">Governo de Mato Grosso · Secretaria de Estado de Educação</div></div>`;
+  return `<div class="d-capa nova"><div class="dc-mapa">${mapaCapaSVG()}</div>
+    <div class="dc-topo">${iconeCapaSVG(56)}<b>SECRETARIA DE ESTADO DE EDUCAÇÃO</b><span>Gabinete do Secretário</span></div>
+    <div class="dc-meio"><span class="dc-tipo">${esc(String(b.tipoNome || 'Documento').toUpperCase())}</span><h1>${esc(b.titulo)}</h1><i class="dc-fio"></i><p class="dc-sub">${esc(b.sub || '')}</p></div>
+    <div class="dc-pe"><b>Cuiabá-MT, ${esc(dataExtensa(b.data))}</b><span>Código de verificação ${esc(b.codigo)} · ${esc(SISTEMA_NOME)}</span></div></div>`;
+}
+/* capa limpa (1.77.0): marca em traço, mapa de MT suave ao fundo */
+function dataExtensa(d){ const m = String(d || '').match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/); if (!m) return String(d || ''); return `${+m[1]} de ${['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'][+m[2] - 1]} de ${m[3]}`; }
+function iconeCapaSVG(t){ return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 60" width="${t}" height="${t}"><circle cx="30" cy="30" r="28.5" fill="#ffffff" stroke="#1e3a8a" stroke-width="1.6"/><circle cx="30" cy="30" r="24.5" fill="none" stroke="#1e3a8a" stroke-width=".6" stroke-opacity=".45"/><g fill="none" stroke="#1e3a8a" stroke-width="1.6" stroke-linejoin="round"><rect x="24.5" y="15" width="11" height="8" rx="1.5"/><rect x="13" y="37" width="10" height="8" rx="1.5"/><rect x="25" y="37" width="10" height="8" rx="1.5"/><rect x="37" y="37" width="10" height="8" rx="1.5"/><path d="M30 23V30M18 37V30H42V37M30 30V37"/></g></svg>`; }
+function mapaCapaSVG(){
+  if (mapaCapaSVG.c) return mapaCapaSVG.c;
+  try { const G = rdGeo(), obj = G.obj, int = topojson.mesh(MALHA_MT, obj, (a, b) => a !== b);
+    return mapaCapaSVG.c = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-10 -10 ${G.W + 20} ${G.f1(G.H + 20)}" width="${G.W + 20}" height="${G.f1(G.H + 20)}"><path d="${G.contorno}" fill="#f3f6fb" stroke="none"/><path d="${G.pathMesh(int)}" fill="none" stroke="#e1e8f2" stroke-width="1.4" stroke-linejoin="round"/><path d="${G.contorno}" fill="none" stroke="#cfdaea" stroke-width="2.6" stroke-linejoin="round"/></svg>`; }
+  catch (e) { return mapaCapaSVG.c = ''; }
 }
 /* ícone do sistema para o PDF (quadrado em degradê com o organograma) */
 function logoPDF(t){ return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 34 34" width="${t}" height="${t}"><defs><linearGradient id="lgP" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3b82f6"/><stop offset="1" stop-color="#0e7490"/></linearGradient></defs><rect width="34" height="34" rx="9" fill="url(#lgP)"/><rect x="0.6" y="0.6" width="32.8" height="32.8" rx="8.5" fill="none" stroke="#ffffff" stroke-opacity=".35" stroke-width="1"/>
@@ -6179,7 +6162,7 @@ function docPDF(blocos, o){
           b.leg && b.leg.length ? { stack:[{ text:'Legenda', bold:true, fontSize:8, margin:[0, 6, 0, 0] }, legendaPDF(b.leg, W, lc_)] } : '', b.nota ? { text:b.nota, fontSize:7.5, color:'#475569', margin:[0, 3, 0, 0] } : '', { text:b.fonte || '', fontSize:7, color:'#64748b', italics:true, margin:[0, 2, 0, 8] }]), unbreakable:true });
         if (quer === 'landscape' && base === 'portrait') pend = true; break; }
       case 'ass': ns.push({ stack:[{ text:'______________________________________', alignment:'center', margin:[0, 30, 0, 0] }, { text:b.x, bold:true, alignment:'center' }, b.sub ? { text:b.sub, alignment:'center' } : ''], unbreakable:true }); break;
-      case 'selo': ns.push({ table:{ widths:[100, '*'], body:[[{ svg:seloSVG(b.codigo, b.data, 96), width:96 }, { stack:[{ text:'Autenticação', bold:true, margin:[0, 6, 0, 4] }, { text:`Documento gerado pelo ${SISTEMA_NOME} em ${b.quando}${b.por ? ' por ' + b.por : ''}.`, fontSize:9 }, { text:[{ text:'Código de verificação: ', fontSize:9 }, { text:b.codigo, bold:true, fontSize:10 }], margin:[0, 4, 0, 4] }, { text:'Para conferir, abra o GABOrg › Relatórios e minutas › Verificar código.', fontSize:8, color:'#64748b' }] }]] }, layout:{ hLineWidth:() => .6, vLineWidth:() => .6, hLineColor:() => lc, vLineColor:() => lc, paddingLeft:() => 8, paddingTop:() => 6, paddingBottom:() => 6 }, margin:[0, 18, 0, 0], unbreakable:true }); break;
+      case 'selo': ns.push({ table:{ widths:[100, '*'], body:[[{ svg:seloSVG(b.codigo, b.data, 96), width:96 }, { stack:[{ text:'Autenticação', bold:true, margin:[0, 6, 0, 4] }, { text:`Documento gerado pelo ${SISTEMA_NOME} em ${b.quando}${b.por ? ' por ' + b.por : ''}.`, fontSize:9 }, { text:[{ text:'Código de verificação: ', fontSize:9 }, { text:b.codigo, bold:true, fontSize:10 }], margin:[0, 4, 0, 4] }, { text:'Para conferir, abra o GABOrg › Relatórios e minutas › Verificar código.', fontSize:8, color:'#64748b' }, filtrosSelo(b, blocos).length ? { text:[{ text:'Opções utilizadas: ', bold:true }, filtrosSelo(b, blocos).map(([r, v]) => r + ': ' + v).join(' · ')], fontSize:7.5, color:'#64748b', margin:[0, 4, 0, 0] } : ''] }]] }, layout:{ hLineWidth:() => .6, vLineWidth:() => .6, hLineColor:() => lc, vLineColor:() => lc, paddingLeft:() => 8, paddingTop:() => 6, paddingBottom:() => 6 }, margin:[0, 18, 0, 0], unbreakable:true }); break;
     }
     if (!ns.length) return;
     ultH1 = b.t === 'h1' ? conteudo.length : -1;
