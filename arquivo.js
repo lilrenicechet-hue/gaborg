@@ -43,7 +43,7 @@
    GABOrg · Organização institucional da SEDUC-MT
    Front-end único. Backend: Google Apps Script + Google Sheets (Codigo.gs)
    ===================================================================== */
-const VERSAO = '1.80.1';
+const VERSAO = '1.80.2';
 const NW = 236, NH = 82, GX = 26, GY = 50, GV = 14, IND = 30;
 
 const TIPOS = {
@@ -10486,12 +10486,12 @@ function rdMapaRel(C, o){
   const G = rdGeo(), B = rdBase(), c = C.c, f1 = G.f1, dx = o.dx || 0, dy = o.dy || 0, muda = o.muda || new Set();
   const dreF = mk => c.atrib[mk] || '';
   const mesh = topojson.mesh(MALHA_MT, G.obj, (a, b) => a !== b && dreF(chaveMun(a.properties.nome)) !== dreF(chaveMun(b.properties.nome)));
-  const mun = G.feats.map(f => { const d = c.dres[dreF(f.mk)]; return `<path d="${f.d}" fill="${d ? d.cor : '#e2e8f0'}" fill-opacity="${muda.has(f.mk) ? .92 : .42}" stroke="#ffffff" stroke-width=".6"/>`; }).join('');
-  const mv = G.feats.filter(f => muda.has(f.mk)).map(f => `<path d="${f.d}" fill="none" stroke="#0f172a" stroke-width="2.6" stroke-linejoin="round"/>`).join('');
+  const mun = G.feats.map(f => { const d = c.dres[dreF(f.mk)]; return `<path d="${f.d}" fill="${d ? d.cor : '#e2e8f0'}" fill-opacity=".55" stroke="#ffffff" stroke-width=".6"/>`; }).join('');
+  const mv = '';
   const esc2 = o.escolas ? B.E.map(e => { const d = c.dres[rdDreEsc(c, e)]; if (!d) return ''; const [x, y] = G.P(e.latitude, e.longitude); return `<circle cx="${f1(x)}" cy="${f1(y)}" r="2.4" fill="${d.cor}" stroke="#ffffff" stroke-width=".4"/>`; }).join('') : '';
   const nomes = o.nomes ? G.feats.map(f => { const m = B.mun.get(f.mk); if (!m) return ''; const [x, y] = G.P(m.lat, m.lng); return halo(f1(x), f1(y - 4), esc(f.nome), `text-anchor="middle" font-family="${FIG_FONTE}" font-size="8" fill="#334155"`); }).join('') : '';
   const ocs = C.O.map(x => { if (!x.pt) return ''; const [sx, sy] = G.P(x.pt[0], x.pt[1]); return `<rect x="${f1(sx + 12)}" y="${f1(sy - 52)}" width="34" height="34" rx="7" fill="${x.cor}" stroke="#ffffff" stroke-width="3"/><text x="${f1(sx + 29)}" y="${f1(sy - 30)}" text-anchor="middle" font-family="${FIG_FONTE}" font-size="14" font-weight="bold" fill="#ffffff">${x.n}</text>`; }).join('');
-  const sedes = ocs + C.A.map(x => { if (!x.pt) return ''; const [sx, sy] = G.P(x.pt[0], x.pt[1]), nova = o.depois && x.orig.length !== 1;
+  const sedes = ocs + C.A.map(x => { if (!x.pt) return ''; const [sx, sy] = G.P(x.pt[0], x.pt[1]), nova = false;
     return `${nova ? `<circle cx="${f1(sx)}" cy="${f1(sy)}" r="24" fill="none" stroke="#0f172a" stroke-width="2.2" stroke-dasharray="5 4"/>` : ''}<circle cx="${f1(sx)}" cy="${f1(sy)}" r="17" fill="${x.cor}" stroke="#ffffff" stroke-width="3"/><text x="${f1(sx)}" y="${f1(sy + 5)}" text-anchor="middle" font-family="${FIG_FONTE}" font-size="14" font-weight="bold" fill="#ffffff">${x.n}</text>${halo(f1(sx), f1(sy + 37), esc(x.nome.replace(/^DRE\s+/i, '')), `text-anchor="middle" font-family="${FIG_FONTE}" font-size="17" font-weight="bold" fill="#0f172a"`)}`; }).join('');
   const cab = `<rect x="-10" y="-84" width="${G.W + 20}" height="64" rx="12" fill="${o.depois ? '#1e3a8a' : '#475569'}"/><text x="14" y="-41" font-family="${FIG_FONTE}" font-size="32" font-weight="bold" fill="#ffffff">${o.depois ? 'DEPOIS' : 'ANTES'}</text><text x="${o.depois ? 176 : 152}" y="-42" font-family="${FIG_FONTE}" font-size="24" fill="#e2e8f0">${esc(o.rotulo || '')}</text>`;
   return `<g transform="translate(${dx},${dy})">${cab}<path d="${G.contorno}" fill="#f8fafc" stroke="none"/>${mun}<path d="${G.pathMesh(mesh)}" fill="none" stroke="#1e293b" stroke-width="1.7" stroke-linejoin="round"/>${mv}<path d="${G.contorno}" fill="none" stroke="#0f172a" stroke-width="1.8"/>${esc2}${nomes}${sedes}</g>`;
@@ -10503,12 +10503,11 @@ function rdRelFiguras(A, C, F){
   const leg = C.A.slice().sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')).map(x => [x.cor, `${x.nome} (${x.n})${!x.orig.length ? ' · nova' : x.orig.length > 1 ? ' · fundida' : ''}`])
     .concat(C.O.map(x => [x.cor, `${x.nome} (${x.n}) · Órgão Central, não conta como DRE (quadrado)`]))
     .concat(ext.map(k => [A.c.dres[k].cor, `${A.c.dres[k].nome} · extinta/incorporada (só no ANTES)`]));
-  if (muda.size) leg.push(['#0f172a', `Contorno escuro e cor forte: município que muda de DRE (${muda.size})`]);
-  leg.push(['#ffffff', 'Círculo: sede da DRE, com o número de escolas'], ...(C.A.some(x => x.orig.length !== 1) ? [['#94a3b8', 'Anel tracejado: DRE nova ou fundida']] : []));
+  leg.push(['#ffffff', 'Círculo: sede da DRE, com o número de escolas']);
   const svgDe = (w, h, corpo) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-10 -84 ${w} ${h}" width="${w}" height="${h}"><rect x="-10" y="-84" width="${w}" height="${h}" fill="#ffffff"/>${corpo}</svg>`;
   const oA = { rotulo:rA, escolas:F.escolas, nomes:F.nomes, muda }, oC = { rotulo:rC, escolas:F.escolas, nomes:F.nomes, muda, depois:true };
   if (F.layout === 'pagina') return [
-    { svg:svgDe(W1, H1, rdMapaRel(A, oA)), w:W1, h:H1, leg:leg.filter(l => !/nova|fundida|Anel/.test(l[1])), mapa:true, titulo:'Antes: divisão original das DREs' },
+    { svg:svgDe(W1, H1, rdMapaRel(A, oA)), w:W1, h:H1, leg:leg.filter(l => !/· nova|· fundida/.test(l[1])), mapa:true, titulo:'Antes: divisão original das DREs' },
     { svg:svgDe(W1, H1, rdMapaRel(C, oC)), w:W1, h:H1, leg, mapa:true, titulo:'Depois: divisão proposta no cenário' }];
   const gap = 50, w = W1 * 2 + gap;
   return [{ svg:svgDe(w, H1, rdMapaRel(A, oA) + rdMapaRel(C, Object.assign({ dx:W1 + gap }, oC)) + `<path d="M${f1(W1 - 10 + gap / 2 - 9)},${f1(G.H / 2 - 14)}l18,14l-18,14z" fill="#94a3b8"/>`), w, h:H1, leg, mapa:true, titulo:'Antes e depois: divisão das DREs' }];
