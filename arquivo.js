@@ -43,7 +43,7 @@
    GABOrg · Organização institucional da SEDUC-MT
    Front-end único. Backend: Google Apps Script + Google Sheets (Codigo.gs)
    ===================================================================== */
-const VERSAO = '1.79.0';
+const VERSAO = '1.80.0';
 const NW = 236, NH = 82, GX = 26, GY = 50, GV = 14, IND = 30;
 
 const TIPOS = {
@@ -9676,24 +9676,25 @@ function rdCalc(c){
   const porDre = {}; B.E.forEach(e => { porDre[e.dre] = (porDre[e.dre] || 0) + 1; });
   const fr = {}; B.dres.forEach(d => { fr[d] = porDre[d] ? B.equipe[d] / porDre[d] : 0; });
   const D = {};
-  Object.entries(c.dres).forEach(([k, d]) => { const m = B.mun.get(d.sede); D[k] = { k, nome:d.nome, cor:d.cor, sede:d.sede, sedeNome:m ? m.nome : '—', pt:m ? [m.lat, m.lng] : null, orig:d.orig || [], n:0, alunos:0, mun:new Set(), rur:0, tipos:{}, km:0, kmMax:0, longe:null, n100:0, n200:0, n300:0, esp200:0, prof:0, profEst:0, profInfN:0, incl:0, equipe:0, origens:{} }; });
+  Object.entries(c.dres).forEach(([k, d]) => { const m = B.mun.get(d.sede); D[k] = { k, oc:!!d.oc, nome:d.nome, cor:d.cor, sede:d.sede, sedeNome:m ? m.nome : '—', pt:m ? [m.lat, m.lng] : null, orig:d.orig || [], n:0, alunos:0, mun:new Set(), rur:0, tipos:{}, km:0, kmMax:0, longe:null, n100:0, n200:0, n300:0, esp200:0, prof:0, profEst:0, profInfN:0, incl:0, equipe:0, origens:{} }; });
   B.E.forEach(e => { const x = D[rdDreEsc(c, e)]; if (!x) return; const km = x.pt ? kmEntre([e.latitude, e.longitude], x.pt) : 0, gs = gruposTipo(e.tipo);
     x.n++; x.alunos += num(e.alunos); x.mun.add(chaveMun(e.municipio)); if (e.localidade === 'RURAL') x.rur++; gs.forEach(g => { x.tipos[g] = (x.tipos[g] || 0) + 1; }); x.km += km;
     if (km > x.kmMax) { x.kmMax = km; x.longe = e; } if (km > 100) x.n100++; if (km > 200) { x.n200++; if (gs.some(g => RD_GRUPOS_ESP.includes(g))) x.esp200++; } if (km > 300) x.n300++;
     const pf = B.prof.get(e.codigo) || { v:0 }; x.prof += pf.v; if (pf.est) x.profEst += pf.v; if (pf.v && !pf.est) x.profInfN++; x.incl += num(e.inclusiva); x.equipe += fr[e.dre] || 0; x.origens[e.dre] = (x.origens[e.dre] || 0) + 1; });
-  const L = Object.values(D), A = L.filter(x => x.n), tot = { n:B.E.length, alunos:A.reduce((t, x) => t + x.alunos, 0), equipe:A.reduce((t, x) => t + x.equipe, 0), prof:A.reduce((t, x) => t + x.prof, 0) };
-  A.forEach(x => { x.med = x.km / x.n; x.circ = x.km * 2 * FATOR_ESTRADA; x.custo = x.circ * ck * vis; x.horas = x.circ / VEL_MEDIA * vis; x.nMun = x.mun.size; x.equipe = Math.round(x.equipe); });
+  const L = Object.values(D), A = L.filter(x => x.n && !x.oc), O = L.filter(x => x.oc), tot = { n:A.reduce((t, x) => t + x.n, 0), alunos:A.reduce((t, x) => t + x.alunos, 0), equipe:A.reduce((t, x) => t + x.equipe, 0), prof:A.reduce((t, x) => t + x.prof, 0) };
+  L.filter(x => x.n).forEach(x => { x.med = x.km / x.n; x.circ = x.km * 2 * FATOR_ESTRADA; x.custo = x.circ * ck * vis; x.horas = x.circ / VEL_MEDIA * vis; x.nMun = x.mun.size; x.equipe = Math.round(x.equipe); });
   const mE = tot.n / Math.max(1, A.length), mA = tot.alunos / Math.max(1, A.length), mC = A.reduce((t, x) => t + x.circ, 0) / Math.max(1, A.length), mP = tot.prof / Math.max(1, A.length);
   const PES = B.temProf || B.razao ? [.35, .25, .2, .2] : [.5, .3, 0, .2];
   A.forEach(x => { x.carga = PES[0] * x.n / mE + PES[1] * (mA ? x.alunos / mA : 1) + PES[2] * (mP ? x.prof / mP : 1) + PES[3] * (mC ? x.circ / mC : 1); x.aluProf = x.prof ? x.alunos / x.prof : null; x.profEsc = x.n ? x.prof / x.n : 0; });
   const sc = A.reduce((t, x) => t + x.carga, 0); A.forEach(x => { x.eqRec = tot.equipe ? Math.round(tot.equipe * x.carga / sc) : null; x.escSer = x.equipe ? x.n / x.equipe : null; });
   const ns = A.map(x => x.n), med = ns.reduce((t, v) => t + v, 0) / Math.max(1, ns.length), dp = Math.sqrt(ns.reduce((t, v) => t + (v - med) ** 2, 0) / Math.max(1, ns.length));
   const s = f => A.reduce((t, x) => t + f(x), 0), maior = A.reduce((a, x) => !a || x.n > a.n ? x : a, null), menor = A.reduce((a, x) => !a || x.n < a.n ? x : a, null);
-  const G = { nDre:A.length, vazias:L.filter(x => !x.n), kmMed:s(x => x.km) / Math.max(1, tot.n), n100:s(x => x.n100), n200:s(x => x.n200), n300:s(x => x.n300), esp200:s(x => x.esp200),
+  const G = { nDre:A.length, vazias:L.filter(x => !x.n && !x.oc), oc:{ n:O.reduce((t, x) => t + x.n, 0), alunos:O.reduce((t, x) => t + x.alunos, 0), prof:O.reduce((t, x) => t + x.prof, 0), nMun:O.reduce((t, x) => t + x.mun.size, 0), L:O }, kmMed:s(x => x.km) / Math.max(1, tot.n), n100:s(x => x.n100), n200:s(x => x.n200), n300:s(x => x.n300), esp200:s(x => x.esp200),
     cv:med ? dp / med : 0, maior, menor, custoDesl:s(x => x.custo), horasDesl:s(x => x.horas), custoFixo:cd ? A.length * cd : null, kmMax:A.reduce((a, x) => x.kmMax > a.kmMax ? x : a, { kmMax:0 }), tot, mediaEsc:med,
     pior:A.reduce((a, x) => x.med > (a ? a.med : -1) ? x : a, null), PES, profMax:A.reduce((a, x) => !a || x.prof > a.prof ? x : a, null), profMed:mP };
   G.custoTotal = G.custoDesl + (G.custoFixo || 0);
-  return { c, D, L, A, G };
+  O.forEach(x => { x.carga = 0; x.eqRec = null; });
+  return { c, D, L, A, O, G };
 }
 /* município → situação no cenário em relação à estrutura atual */
 function rdMudancas(c){
@@ -9708,6 +9709,7 @@ function rdMudancas(c){
 function rdLeitura(A, C){
   const r = [], g = A.G, h = C.G, dv = (a, b) => b - a, km = v => fmtKm(v);
   if (h.nDre !== g.nDre) r.push([h.nDre < g.nDre ? 'info' : 'info', `O cenário tem <b>${h.nDre}</b> DREs (hoje são ${g.nDre})${h.custoFixo !== null ? `: custo fixo estimado de <b>${fmtRc(h.custoFixo)}</b> por ano, ${h.custoFixo <= g.custoFixo ? 'economia de ' : 'acréscimo de '}<b>${fmtRc(Math.abs(h.custoFixo - g.custoFixo))}</b>` : ' — informe o custo anual de uma DRE em Parâmetros para estimar a economia ou o acréscimo'}.`]);
+  if (h.oc.n) r.push(['info', `<b>${fmtN(h.oc.n)}</b> escola(s) de ${h.oc.nMun} município(s) ficam vinculadas ao <b>Órgão Central</b> e não entram nos indicadores das DREs${g.oc.n ? ` (hoje são ${fmtN(g.oc.n)})` : ''}.`]);
   const dk = dv(g.kmMed, h.kmMed); if (Math.abs(dk) >= 1) r.push([dk > 5 ? 'atencao' : dk < -1 ? 'ok' : 'info', `Distância média escola → sede: <b>${km(h.kmMed)}</b> (hoje ${km(g.kmMed)}, ${dk > 0 ? '+' : ''}${km(dk)}).`]);
   const d2 = h.n200 - g.n200; if (d2) r.push([d2 > 0 ? 'alerta' : 'ok', `<b>${h.n200}</b> escolas ficam a mais de 200 km da sede (${d2 > 0 ? '+' : ''}${d2} em relação a hoje)${h.n300 ? `, sendo ${h.n300} a mais de 300 km` : ''}.`]);
   const de = h.esp200 - g.esp200; if (de) r.push([de > 0 ? 'alerta' : 'ok', `Escolas indígenas, quilombolas e do campo a mais de 200 km: <b>${h.esp200}</b> (${de > 0 ? '+' : ''}${de}). Essas unidades exigem acompanhamento pedagógico específico e visitas mais longas.`]);
@@ -9729,12 +9731,13 @@ function rdLeitura(A, C){
 function rdGarantir(){ if (!rd.cen) rd.cen = rdAtual(); return rd.cen; }
 function rdMudar(fn, msg){ const c = rdGarantir(), antes = new Set(Object.keys(c.dres)); rd.hist.push(rdCopia(c)); if (rd.hist.length > 60) rd.hist.shift(); rd.fut = []; fn(c); c.alterado = true; Object.keys(c.dres).forEach(k => { if (!antes.has(k)) rd.novos.add(k); }); if (msg) toast(msg); renderRedre(); }
 function rdDesfazer(){ if (!rd.hist.length) return toast('Nada para desfazer.'); rd.fut.push(rdCopia(rdGarantir())); rd.cen = rd.hist.pop(); renderRedre(); }
-const rdMaisPerto = (c, m, excluir) => Object.keys(c.dres).filter(k => k !== excluir).map(k => [k, rdPt(c, k)]).filter(([, p]) => p).sort((a, b) => kmEntre([m.lat, m.lng], a[1]) - kmEntre([m.lat, m.lng], b[1]))[0];
+const rdMaisPerto = (c, m, excluir) => Object.keys(c.dres).filter(k => k !== excluir && !c.dres[k].oc).map(k => [k, rdPt(c, k)]).filter(([, p]) => p).sort((a, b) => kmEntre([m.lat, m.lng], a[1]) - kmEntre([m.lat, m.lng], b[1]))[0];
 function rdMoverMun(mk, k){ const c = rdGarantir(); if (c.atrib[mk] === k) return; const B = rdBase(), m = B.mun.get(mk);
   rdMudar(c => { c.atrib[mk] = k; m.esc.forEach(e => delete c.exc[e.codigo]); }, `${m.nome} passou para ${c.dres[k].nome}.`); fecharModalRd(); }
 function fecharModalRd(){ document.querySelectorAll('.modal.rr-mod').forEach(x => x.remove()); }
 function rdFundir(){
   const c = rdGarantir(), ks = [...rd.sel].filter(k => c.dres[k]); if (ks.length < 2) return toast('Marque pelo menos duas DREs na lista para fundir.', 'aviso');
+  if (ks.some(k => c.dres[k].oc)) return toast('A vinculação ao Órgão Central não se funde com DREs. Desmarque-a.', 'aviso');
   const B = rdBase(), muns = [...B.mun.values()].filter(m => ks.includes(c.atrib[m.k])).sort((a, b) => b.esc.length - a.esc.length), sedes = ks.map(k => c.dres[k].sede);
   abrirModal({ titulo:'Fundir DREs', rotulo:'Fundir', largura:560, html:`<p style="margin-top:0">As DREs <b>${ks.map(k => esc(c.dres[k].nome)).join('</b>, <b>')}</b> passam a ser uma só, com todos os ${muns.length} municípios e ${muns.reduce((t, m) => t + m.esc.length, 0)} escolas.</p>
     <label><span class="rot">Nome da nova DRE</span><input id="rr-fn" class="campo" value="${esc(ks.map(k => c.dres[k].nome).join(' / '))}"></label>
@@ -9769,22 +9772,24 @@ async function rdExtinguir(k){
 async function rdOtimizar(){
   if (!await confirmar('Redistribuir por proximidade', 'Cada município passa para a DRE cuja <b>sede é a mais próxima</b>, mantendo as sedes atuais do cenário. As exceções de escolas são desfeitas.')) return;
   const B = rdBase(); let n = 0;
-  rdMudar(c => { B.mun.forEach(m => { const k = rdMaisPerto(c, m)[0]; if (c.atrib[m.k] !== k) n++; c.atrib[m.k] = k; m.esc.forEach(e => delete c.exc[e.codigo]); }); }, '');
+  rdMudar(c => { B.mun.forEach(m => { if ((c.dres[c.atrib[m.k]] || {}).oc) return; const k = rdMaisPerto(c, m)[0]; if (c.atrib[m.k] !== k) n++; c.atrib[m.k] = k; m.esc.forEach(e => delete c.exc[e.codigo]); }); }, '');
   toast(n ? `${n} município(s) mudaram para a DRE mais próxima.` : 'Todos os municípios já estão na DRE mais próxima.');
 }
 function rdEditar(k){
   const c = rdGarantir(), d = c.dres[k], B = rdBase(), muns = [...B.mun.values()].filter(m => c.atrib[m.k] === k || m.k === d.sede).sort((a, b) => b.esc.length - a.esc.length);
   abrirModal({ titulo:'Editar DRE no cenário', rotulo:'Aplicar', largura:520, html:`<label><span class="rot">Nome</span><input id="rr-en" class="campo" value="${esc(d.nome)}"></label>
     <label><span class="rot">Município sede</span><select id="rr-es" class="campo">${muns.map(m => `<option value="${esc(m.k)}" ${m.k === d.sede ? 'selected' : ''}>${esc(m.nome)} (${m.esc.length} escolas)</option>`).join('')}</select></label>
-    <label class="chk" style="display:flex;gap:8px;align-items:flex-start"><input type="checkbox" id="rr-ep"><span>Ao trocar a sede, redistribuir os municípios de todas as DREs pela proximidade</span></label>`,
-    aoConfirmar: async m => { const nome = m.querySelector('#rr-en').value.trim() || d.nome, sede = m.querySelector('#rr-es').value, prox = m.querySelector('#rr-ep').checked;
-      rdMudar(c => { c.dres[k].nome = nome; c.dres[k].sede = sede; if (prox && sede !== d.sede) B.mun.forEach(mu => { c.atrib[mu.k] = rdMaisPerto(c, mu)[0]; mu.esc.forEach(e => delete c.exc[e.codigo]); }); }, 'DRE atualizada no cenário.'); } });
+    <label class="chk" style="display:flex;gap:8px;align-items:flex-start"><input type="checkbox" id="rr-ep"><span>Ao trocar a sede, redistribuir os municípios de todas as DREs pela proximidade</span></label>
+    <label class="chk" style="display:flex;gap:8px;align-items:flex-start;margin-top:6px"><input type="checkbox" id="rr-eo" ${d.oc ? 'checked' : ''}><span><b>Vinculação ao Órgão Central</b> — os municípios e escolas ficam com o Órgão Central e <b>não contam como DRE</b> nos indicadores</span></label>`,
+    aoConfirmar: async m => { const nome = m.querySelector('#rr-en').value.trim() || d.nome, sede = m.querySelector('#rr-es').value, prox = m.querySelector('#rr-ep').checked, oc = m.querySelector('#rr-eo').checked;
+      if (oc && !d.oc && Object.values(c.dres).filter(x => !x.oc).length < 2) throw new Error('O cenário precisa de pelo menos uma DRE.');
+      rdMudar(c => { c.dres[k].nome = nome; c.dres[k].sede = sede; if (oc) c.dres[k].oc = true; else delete c.dres[k].oc; if (prox && sede !== d.sede) B.mun.forEach(mu => { c.atrib[mu.k] = rdMaisPerto(c, mu)[0]; mu.esc.forEach(e => delete c.exc[e.codigo]); }); }, 'DRE atualizada no cenário.'); } });
 }
 function rdMunicipio(mk){
   const c = rdGarantir(), B = rdBase(), m = B.mun.get(mk); if (!m) return; const k = c.atrib[mk], d = c.dres[k];
   const op = Object.keys(c.dres).map(x => [x, rdPt(c, x)]).filter(([, p]) => p).map(([x, p]) => [x, kmEntre([m.lat, m.lng], p)]).sort((a, b) => a[1] - b[1]);
   const tp = {}; m.esc.forEach(e => { gruposTipo(e.tipo).forEach(g => { tp[g] = (tp[g] || 0) + 1; }); });
-  const pode = !Object.values(c.dres).some(x => x.sede === mk);
+  const pode = !Object.values(c.dres).some(x => !x.oc && x.sede === mk);
   abrirModal({ titulo:m.nome, rotulo:'Fechar', semCancelar:true, largura:520, classe:'rr-mod', html:`<div class="rr-mm"><span style="--c:${d.cor}"><i class="fa-solid fa-building-flag"></i>${esc(d.nome)}</span><b>${m.esc.length}</b> escola(s) · <b>${fmtN(m.alunos)}</b> alunos · <b>${fmtN(m.esc.reduce((t, e) => t + ((rdBase().prof.get(e.codigo) || {}).v || 0), 0))}</b> profissionais${m.esc.some(e => e.localidade === 'RURAL') ? ` · ${m.esc.filter(e => e.localidade === 'RURAL').length} rural(is)` : ''}</div>
     <div class="rr-tps">${Object.entries(tp).map(([g, n]) => `<span>${iconeTipoSVG(g, CORES_TIPO[g], 14)}${esc(g)} ${n}</span>`).join('')}</div>
     <p class="rot" style="margin:12px 0 6px">Mover o município para</p>
@@ -9864,16 +9869,19 @@ function rdMapaSVG(C){
   const sedes = rd.sedes ? C.A.map(x => { if (!x.pt) return ''; const [sx, sy] = G.P(x.pt[0], x.pt[1]), fz = foco && x.k !== foco;
     return `<g class="rr-sd${fz ? ' fz' : ''}${rd.sel.has(x.k) ? ' mk' : ''}" data-k="${esc(x.k)}" transform="translate(${f1(sx)},${f1(sy)})"><g class="sc"><circle r="13" fill="${x.cor}" stroke="#fff" stroke-width="2.5"/><text y="4" text-anchor="middle" class="n">${x.n}</text><text y="27" text-anchor="middle" class="l">${esc(x.nome.replace(/^DRE\s+/i, ''))}</text></g></g>`; }).join('') : '';
   const nomes = rd.nomes ? G.feats.map(f => { const m = B.mun.get(f.mk); if (!m) return ''; const [x, y] = G.P(m.lat, m.lng); return `<text x="${f1(x)}" y="${f1(y - 5)}" class="rr-nm" text-anchor="middle">${esc(f.nome)}</text>`; }).join('') : '';
+  const och = C.O.length ? G.feats.filter(f => (c.dres[dreF(f.mk)] || {}).oc).map(f => `<path d="${f.d}" fill="url(#rr-och)" class="rr-och"/>`).join('') : '';
+  const ocs = rd.sedes ? C.O.map(x => { if (!x.pt) return ''; const [sx, sy] = G.P(x.pt[0], x.pt[1]); return `<g class="rr-sd rr-sdoc" data-k="${esc(x.k)}" transform="translate(${f1(sx + 26)},${f1(sy - 22)})"><g class="sc"><rect x="-14" y="-14" width="28" height="28" rx="6" fill="${x.cor}" stroke="#fff" stroke-width="2.5"/><text y="4" text-anchor="middle" class="n">${x.n}</text><text y="-21" text-anchor="middle" class="l">${esc(x.nome)}</text></g></g>`; }).join('') : '';
   const vb = rd.vb || [-10, -10, G.W + 20, G.H + 20];
   return `<svg id="rr-svg" viewBox="${vb.map(f1).join(' ')}" preserveAspectRatio="xMidYMid meet" xmlns="http://www.w3.org/2000/svg">
-    <path d="${G.contorno}" class="rr-ct"/>${mun}${orig}<path d="${G.pathMesh(mesh)}" class="rr-lim"/><path d="${G.contorno}" class="rr-ct2"/>${lig}${esc2}${nomes}${sedes}</svg>`;
+    <defs><pattern id="rr-och" patternUnits="userSpaceOnUse" width="9" height="9" patternTransform="rotate(45)"><rect width="9" height="9" fill="none"/><line x1="0" y1="0" x2="0" y2="9" stroke="#ffffff" stroke-width="3" stroke-opacity=".75"/></pattern></defs>
+    <path d="${G.contorno}" class="rr-ct"/>${mun}${och}${orig}<path d="${G.pathMesh(mesh)}" class="rr-lim"/><path d="${G.contorno}" class="rr-ct2"/>${lig}${esc2}${nomes}${sedes}${ocs}</svg>`;
 }
 function rdMapaEventos(){
   const svg = $('#rr-svg'); if (!svg) return; const G = rdGeo();
   let arr = null, mov = false, pint = null;
   const pt = e => { const r = svg.getBoundingClientRect(), vb = svg.viewBox.baseVal, k = Math.max(vb.width / r.width, vb.height / r.height), ox = (r.width * k - vb.width) / 2, oy = (r.height * k - vb.height) / 2; return [vb.x + (e.clientX - r.left) * k - ox, vb.y + (e.clientY - r.top) * k - oy, k]; };
   const aplicar = () => { svg.setAttribute('viewBox', rd.vb.map(v => v.toFixed(1)).join(' ')); };
-  const pode = mk => { const c = rd.cen; return rdBase().mun.has(mk) && !Object.values(c.dres).some(d => d.sede === mk && c.atrib[mk] !== rd.pincel); };
+  const pode = mk => { const c = rd.cen; return rdBase().mun.has(mk) && !Object.values(c.dres).some(d => !d.oc && d.sede === mk && c.atrib[mk] !== rd.pincel); };
   const pinta = p => { if (!p || !pint || pint.has(p.dataset.m) || !pode(p.dataset.m) || rd.cen.atrib[p.dataset.m] === rd.pincel) return; pint.add(p.dataset.m); const d = rd.cen.dres[rd.pincel]; p.setAttribute('fill', d.cor); p.setAttribute('fill-opacity', .7); p.classList.add('flash'); };
   svg.addEventListener('wheel', e => { e.preventDefault(); const vb = svg.viewBox.baseVal, [x, y] = pt(e), f = e.deltaY > 0 ? 1.15 : 1 / 1.15, w = Math.min(G.W + 20, Math.max(120, vb.width * f)), h = w * vb.height / vb.width, q = w / vb.width;
     rd.vb = [x - (x - vb.x) * q, y - (y - vb.y) * q, w, h]; aplicar(); }, { passive:false });
@@ -9959,11 +9967,11 @@ function renderRedre(){
   // ---------- cartão de DRE ----------
   const mxN = Math.max(...C.A.map(x => x.n), 1);
   const card = x => { const sel = rd.sel.has(x.k), tp = Object.entries(x.tipos).filter(([t]) => t !== 'Regular').sort((a, b) => b[1] - a[1]), novo = !x.orig.length, fund = x.orig.length > 1, eqd = x.eqRec !== null ? x.eqRec - x.equipe : 0;
-    const flag = x.n ? [x.carga >= 1.4 ? ['#dc2626', 'fa-weight-hanging', 'Sobrecarga'] : null, x.med > 120 ? ['#d97706', 'fa-route', 'Escolas distantes'] : null, x.esp200 ? ['#c2410c', 'fa-feather', x.esp200 + ' indíg./quil./campo > 200 km'] : null, x.carga < .6 ? ['#64748b', 'fa-feather-pointed', 'Carga baixa'] : null].filter(Boolean) : [['#dc2626', 'fa-circle-exclamation', 'Sem escolas']];
+    const flag = x.oc ? [['#334155', 'fa-landmark', 'Não conta como DRE nos indicadores']] : x.n ? [x.carga >= 1.4 ? ['#dc2626', 'fa-weight-hanging', 'Sobrecarga'] : null, x.med > 120 ? ['#d97706', 'fa-route', 'Escolas distantes'] : null, x.esp200 ? ['#c2410c', 'fa-feather', x.esp200 + ' indíg./quil./campo > 200 km'] : null, x.carga < .6 ? ['#64748b', 'fa-feather-pointed', 'Carga baixa'] : null].filter(Boolean) : [['#dc2626', 'fa-circle-exclamation', 'Sem escolas']];
     const cp = Math.min(100, (x.carga || 0) / 2 * 100);
     return `<article class="rr-c ${sel ? 'sel' : ''} ${rd.foco === x.k ? 'foco' : ''} ${x.n ? '' : 'vz'}" style="--c:${x.cor}">
       <header class="rr-ch"><label class="rr-cb" title="Marcar para fundir"><input type="checkbox" ${sel ? 'checked' : ''} onchange="this.checked?rd.sel.add(${arg(x.k)}):rd.sel.delete(${arg(x.k)});renderRedre()"></label>
-        <button type="button" class="rr-cn" onclick="rdFocar(${arg(x.k)})" title="Destacar no mapa"><b>${esc(x.nome)}</b><small><i class="fa-solid fa-location-dot"></i>${esc(x.sedeNome)}${novo ? '<em class="nv">nova</em>' : fund ? '<em class="fd">fundida</em>' : ''}</small></button>
+        <button type="button" class="rr-cn" onclick="rdFocar(${arg(x.k)})" title="Destacar no mapa"><b>${esc(x.nome)}</b><small><i class="fa-solid fa-location-dot"></i>${esc(x.sedeNome)}${x.oc ? '<em class="oc">órgão central</em>' : novo ? '<em class="nv">nova</em>' : fund ? '<em class="fd">fundida</em>' : ''}</small></button>
         <span class="rr-ca"><button type="button" class="btn btn-g btn-sm btn-i" onclick="rdEditar(${arg(x.k)})" title="Renomear ou trocar a sede"><i class="fa-solid fa-pen"></i></button><button type="button" class="btn btn-g btn-sm btn-i" onclick="rdExtinguir(${arg(x.k)})" title="Extinguir no cenário"><i class="fa-solid fa-trash-can"></i></button></span></header>
       <div class="rr-cg">
         <span><i class="fa-solid fa-school"></i><b>${fmtN(x.n)}</b>escolas</span>
@@ -9995,7 +10003,7 @@ function renderRedre(){
   // ---------- faixa de indicadores (animada) ----------
   const kt = (k, ic, cor, rot, v, va, fmt, menor, sub) => `<div class="rr-kt" style="--c:${cor}"><span class="r"><i class="fa-solid ${ic}"></i>${rot}</span><b class="rr-cnt" data-k="${k}" data-v="${v}" data-f="${fmt}">${rdFmt(v, fmt)}</b><small>${dl(va, v, menor, fmt === 'f' ? 'f' : fmt)}${sub ? ` <span>${sub}</span>` : ''}</small></div>`;
   const faixa = `<div class="rr-faixa">${[
-    kt('nDre', 'fa-building-flag', '#1e3a8a', 'DREs', h.nDre, g.nDre, 'n', null),
+    kt('nDre', 'fa-building-flag', '#1e3a8a', 'DREs', h.nDre, g.nDre, 'n', null, h.oc.L.length ? `+ Órgão Central: ${fmtN(h.oc.n)} esc.` : ''),
     kt('kmMed', 'fa-route', '#0891b2', 'Distância média', h.kmMed, g.kmMed, 'km', true),
     kt('n200', 'fa-road-circle-exclamation', '#dc2626', 'Escolas > 200 km', h.n200, g.n200, 'n', true),
     kt('esp200', 'fa-feather', '#c2410c', 'Indíg./quil./campo > 200 km', h.esp200, g.esp200, 'n', true),
@@ -10032,13 +10040,14 @@ function renderRedre(){
   const pinc = rd.pincel && c.dres[rd.pincel] ? rd.pincel : '';
   const ferramentas = (fs) => `<div class="rr-pal ${fs ? 'fs' : ''}">
       <div class="rr-pg ${rd.modo === 'ver' ? 'rr-pg-dica' : ''}"><small>${rd.modo === 'pintar' ? 'Pincel' : rd.modo === 'marcar' ? 'DREs marcadas' : 'Como mover municípios'}</small>${rd.modo === 'ver' ? '<div class="rr-passo3"><span><b>1</b>Selecione no mapa</span><i class="fa-solid fa-chevron-right"></i><span><b>2</b>Compare os destinos</span><i class="fa-solid fa-chevron-right"></i><span><b>3</b>Clique para mover</span></div>' : ''}
-        ${rd.modo === 'pintar' ? `<div class="rr-pinc"><small>Pintar com</small><div>${C.A.slice().sort((x, y) => x.nome.localeCompare(y.nome, 'pt-BR')).map(x => `<button type="button" class="${pinc === x.k ? 'on' : ''}" style="--c:${x.cor}" onclick="rd.pincel=${arg(x.k)};renderRedre()" title="${esc(x.nome)}"><i></i>${esc(x.nome.replace(/^DRE\s+/i, ''))}</button>`).join('')}</div>${pinc ? '' : '<em>escolha a DRE do pincel</em>'}</div>` : ''}
+        ${rd.modo === 'pintar' ? `<div class="rr-pinc"><small>Pintar com</small><div>${C.A.slice().sort((x, y) => x.nome.localeCompare(y.nome, 'pt-BR')).map(x => `<button type="button" class="${pinc === x.k ? 'on' : ''}" style="--c:${x.cor}" onclick="rd.pincel=${arg(x.k)};renderRedre()" title="${esc(x.nome)}"><i></i>${esc(x.nome.replace(/^DRE\s+/i, ''))}</button>`).join('')}${C.O.map(x => `<button type="button" class="oc ${pinc === x.k ? 'on' : ''}" style="--c:${x.cor}" onclick="rd.pincel=${arg(x.k)};renderRedre()" title="${esc(x.nome)} · não conta como DRE"><i class="fa-solid fa-landmark"></i>${esc(x.nome)}</button>`).join('')}</div>${pinc ? '' : '<em>escolha a DRE do pincel</em>'}</div>` : ''}
         ${rd.modo === 'marcar' ? `<div class="rr-marc">${rd.sel.size ? `<b>${rd.sel.size}</b> marcada(s): ${[...rd.sel].filter(k => c.dres[k]).map(k => esc(c.dres[k].nome)).join(', ')} <button type="button" class="lk" onclick="rd.sel.clear();renderRedre()">limpar</button>` : 'Clique nas DREs no mapa ou na lista.'}</div>` : ''}</div>
       <div class="rr-pg"><small>Ferramentas</small><div class="rr-ops2">
         <button type="button" class="${rd.sel.size >= 2 ? 'dest' : ''}" onclick="rdFundir()"><i class="fa-solid fa-object-group"></i><span>Fundir${rd.sel.size ? ` (${rd.sel.size})` : ''}</span></button>
         <button type="button" onclick="rdCriar()"><i class="fa-solid fa-circle-plus"></i><span>Criar DRE</span></button>
         <button type="button" onclick="${rd.sel.size === 1 ? `rdExtinguir(${arg([...rd.sel][0])})` : "toast('Marque uma DRE (modo Marcar DREs) para extinguir, ou use a lixeira no cartão dela.','aviso')"}"><i class="fa-solid fa-circle-minus"></i><span>Extinguir</span></button>
-        <button type="button" onclick="rdOtimizar()"><i class="fa-solid fa-wand-magic-sparkles"></i><span>Redistribuir</span></button></div></div>
+        <button type="button" onclick="rdOtimizar()"><i class="fa-solid fa-wand-magic-sparkles"></i><span>Redistribuir</span></button>
+        <button type="button" class="oc" onclick="rdOrgaoCentral()" title="Vincular municípios ou escolas ao Órgão Central, sem contar como DRE"><i class="fa-solid fa-landmark"></i><span>Órgão Central</span></button></div></div>
       <div class="rr-pg"><small>Exibir</small><div class="rr-exib">${[['esc', 'Escolas'], ['sedes', 'Sedes'], ['nomes', 'Nomes'], ['lig', 'Ligações à sede'], ['orig', 'Limites originais']].map(([k, n]) => `<label><input type="checkbox" ${rd[k] ? 'checked' : ''} onchange="rd['${k}']=this.checked;rdRedesenharMapa()">${n}</label>`).join('')}</div></div>
     </div>`;
   const mapaBox = (fs) => `<div class="cartao rr-mapa ${fs ? 'fs' : ''}" id="rr-mapa">
@@ -10069,8 +10078,8 @@ function renderRedre(){
   // ---------- 3 · vinculações ----------
   const vinc = () => { const porD = {}; B.mun.forEach(m => { const k = c.atrib[m.k]; (porD[k] = porD[k] || []).push(m); });
     const mudK = new Map(mud.map(x => [x.m.k, x]));
-    const blocos = C.A.slice().sort(ord).map(x => { const L = (porD[x.k] || []).sort((m1, m2) => m2.esc.length - m1.esc.length), nm = L.filter(m => mudK.has(m.k)).length;
-      return `<details class="rr-vb" style="--c:${x.cor}" ${rd.vAb && rd.vAb.has(x.k) ? 'open' : ''} ontoggle="rd.vAb=rd.vAb||new Set();this.open?rd.vAb.add(${arg(x.k)}):rd.vAb.delete(${arg(x.k)})"><summary><i class="pt"></i><b>${esc(x.nome)}</b><small>sede ${esc(x.sedeNome)} · ${L.length} município(s) · ${fmtN(x.n)} escolas</small>${nm ? `<em>${nm} mudaram</em>` : ''}${x.orig.length !== 1 ? `<em class="${x.orig.length ? 'fd' : 'nv'}">${x.orig.length ? 'fundida' : 'nova'}</em>` : ''}<i class="fa-solid fa-chevron-down cv"></i></summary>
+    const blocos = C.A.slice().sort(ord).concat(C.O).map(x => { const L = (porD[x.k] || []).sort((m1, m2) => m2.esc.length - m1.esc.length), nm = L.filter(m => mudK.has(m.k)).length;
+      return `<details class="rr-vb" style="--c:${x.cor}" ${rd.vAb && rd.vAb.has(x.k) ? 'open' : ''} ontoggle="rd.vAb=rd.vAb||new Set();this.open?rd.vAb.add(${arg(x.k)}):rd.vAb.delete(${arg(x.k)})"><summary><i class="pt"></i><b>${esc(x.nome)}</b><small>sede ${esc(x.sedeNome)} · ${L.length} município(s) · ${fmtN(x.n)} escolas</small>${nm ? `<em>${nm} mudaram</em>` : ''}${x.oc ? '<em class="oc">órgão central · não conta como DRE</em>' : x.orig.length !== 1 ? `<em class="${x.orig.length ? 'fd' : 'nv'}">${x.orig.length ? 'fundida' : 'nova'}</em>` : ''}<i class="fa-solid fa-chevron-down cv"></i></summary>
         <div class="rr-vm">${L.map(m => { const mm = mudK.get(m.k); return `<button type="button" class="${mm ? 'mv' : ''}" data-n="${esc(norm(m.nome))}" onclick="rdIrMun(${arg(m.k)})" title="${esc(m.nome)}${mm ? ' — antes: ' + esc(nomeDRE(m.dre)) : ''}"><span>${esc(m.nome)}</span><small>${m.esc.length} esc.</small>${mm ? `<i class="fa-solid fa-arrow-right-arrow-left" title="veio de ${esc(nomeDRE(m.dre))}"></i>` : ''}</button>`; }).join('')}</div></details>`; }).join('');
     return `<div class="rr-sec rr-anim">
       <h3 class="rr-st"><span class="n">3</span>Vinculações<span class="esp"></span><label class="rr-busca"><i class="fa-solid fa-magnifying-glass"></i><input type="search" placeholder="Buscar município" oninput="rdBuscaVinc(this.value)"></label><button class="btn btn-g btn-sm" onclick="rd.vAb=new Set(Object.keys(rd.cen.dres));renderRedre()">Abrir todas</button><button class="btn btn-g btn-sm" onclick="rd.vAb=new Set();renderRedre()">Fechar todas</button></h3>
@@ -10140,9 +10149,9 @@ function rdBuscaVinc(q){ q = norm(q || ''); document.querySelectorAll('#rr-vgrid
 function rdRefazer(){ if (!rd.fut.length) return; rd.hist.push(rdCopia(rdGarantir())); rd.cen = rd.fut.pop(); renderRedre(); }
 /* ---------- voltar ao original (no todo ou em partes) ---------- */
 function rdLimpar(c){
-  const B = rdBase(), usados = {}; B.mun.forEach(m => { const k = c.atrib[m.k]; usados[k] = (usados[k] || 0) + 1; });
-  Object.keys(c.dres).forEach(k => { if (!usados[k]) delete c.dres[k]; });
-  Object.entries(c.dres).forEach(([k, d]) => { if (c.atrib[d.sede] !== k) { const mm = [...B.mun.values()].filter(m => c.atrib[m.k] === k).sort((x, y) => y.esc.length - x.esc.length)[0]; if (mm) d.sede = mm.k; } });
+  const B = rdBase(), usados = {}; B.mun.forEach(m => { const k = c.atrib[m.k]; usados[k] = (usados[k] || 0) + 1; }); Object.values(c.exc || {}).forEach(k => { usados[k] = (usados[k] || 0) + 1; });
+  Object.keys(c.dres).forEach(k => { if (!usados[k] && !c.dres[k].oc) delete c.dres[k]; });
+  Object.entries(c.dres).forEach(([k, d]) => { if (!d.oc && c.atrib[d.sede] !== k) { const mm = [...B.mun.values()].filter(m => c.atrib[m.k] === k).sort((x, y) => y.esc.length - x.esc.length)[0]; if (mm) d.sede = mm.k; } });
   Object.keys(c.exc).forEach(cod => { if (!c.dres[c.exc[cod]]) delete c.exc[cod]; });
 }
 function rdRestDRE(k0, sem){
@@ -10367,7 +10376,7 @@ function rdIrMun(mk){ rd.sec = 'mapa'; rd.modo = 'ver'; rd.antes = false; rd.sel
   if (m) { const [x, y] = G.P(m.lat, m.lng), w = 360, h = w * (G.H + 20) / (G.W + 20); rd.vb = [x - w / 2, y - h / 2, w, h]; } renderRedre(); }
 function rdSimMover(c, sel, k){ const B = rdBase(), n = rdCopia(c); sel.forEach(mk => { n.atrib[mk] = k; B.mun.get(mk).esc.forEach(e => delete n.exc[e.codigo]); }); rdLimpar(n); return rdCalc(n); }
 function rdMoverSel(k){
-  const c = rdGarantir(), B = rdBase(), sel = [...rd.selMun].filter(mk => B.mun.has(mk) && c.atrib[mk] !== k && !Object.entries(c.dres).some(([dk, d]) => d.sede === mk && dk !== k));
+  const c = rdGarantir(), B = rdBase(), sel = [...rd.selMun].filter(mk => B.mun.has(mk) && c.atrib[mk] !== k && !Object.entries(c.dres).some(([dk, d]) => !d.oc && d.sede === mk && dk !== k));
   if (!sel.length) return toast('Nada a mover: os municípios selecionados já estão nesta DRE ou são sede.', 'aviso');
   rd.prev = ''; rdMudar(c => { sel.forEach(mk => { c.atrib[mk] = k; B.mun.get(mk).esc.forEach(e => delete c.exc[e.codigo]); }); rdLimpar(c); }, `${sel.length === 1 ? B.mun.get(sel[0]).nome : sel.length + ' municípios'} → ${c.dres[k] ? c.dres[k].nome : ''}. Ctrl+Z desfaz.`);
 }
@@ -10387,7 +10396,7 @@ function rdDock(C, A, card){
   if (sel.length) {
     const ms = sel.map(mk => B.mun.get(mk)), nEsc = ms.reduce((t, m) => t + m.esc.length, 0), alu = ms.reduce((t, m) => t + m.alunos, 0), prof = ms.reduce((t, m) => t + m.esc.reduce((q, e) => q + ((B.prof.get(e.codigo) || {}).v || 0), 0), 0);
     const pe = ms.reduce((t, m) => t + m.esc.length, 0) || 1, lat = ms.reduce((t, m) => t + m.lat * m.esc.length, 0) / pe, lng = ms.reduce((t, m) => t + m.lng * m.esc.length, 0) / pe;
-    const atuais = [...new Set(sel.map(mk => c.atrib[mk]))], orig = [...new Set(ms.map(m => m.dre))], sedes = sel.filter(mk => Object.values(c.dres).some(d => d.sede === mk));
+    const atuais = [...new Set(sel.map(mk => c.atrib[mk]))], orig = [...new Set(ms.map(m => m.dre))], sedes = sel.filter(mk => Object.values(c.dres).some(d => !d.oc && d.sede === mk));
     const kmAtual = ms.reduce((t, m) => { const p = rdPt(c, c.atrib[m.k]); return t + (p ? kmEntre([m.lat, m.lng], p) * m.esc.length : 0); }, 0) / pe;
     const dest = C.A.map(x => ({ x, km:x.pt ? kmEntre([lat, lng], x.pt) : 1e9 })).sort((a, b) => a.km - b.km);
     const linhas = dest.map(({ x, km }, i) => { const todos = atuais.length === 1 && atuais[0] === x.k;
@@ -10399,6 +10408,7 @@ function rdDock(C, A, card){
         <small><i class="fa-solid fa-route"></i>${fmtKm(kmN)} · ~${fmtHoras(kmN)} <span class="${kmN > kmAtual + 5 ? 'ruim' : kmN < kmAtual - 5 ? 'bom' : ''}">(${kmN >= kmAtual ? '+' : '−'}${fmtKm(Math.abs(kmN - kmAtual))})</span></small>
         <span class="imp"><span title="Escolas na DRE de destino">${x.n} → <b>${y ? y.n : x.n}</b> esc.</span><span title="Índice de carga do destino" style="color:${corCarga(y ? y.carga : x.carga)}">carga ${f2(x.carga)} → <b>${f2(y ? y.carga : x.carga)}</b></span><span title="Distância média de toda a rede" class="${dk > .5 ? 'ruim' : dk < -.5 ? 'bom' : ''}">rede ${dk > 0 ? '+' : dk < 0 ? '−' : '±'}${fmtKm(Math.abs(dk))}</span>${d2 ? `<span class="${d2 > 0 ? 'ruim' : 'bom'}">${d2 > 0 ? '+' : ''}${d2} &gt;200 km</span>` : ''}</span></span>
         <i class="fa-solid fa-arrow-right go"></i></button>`; }).join('');
+    const linOC = rdLinhasOC(C, atuais, 'dk');
     return `<div class="rr-dk">
       <header class="rr-dk-h"><span class="ic"><i class="fa-solid fa-map-pin"></i></span><div><small>${sel.length === 1 ? 'Município selecionado' : 'Seleção'}</small><b>${sel.length === 1 ? esc(ms[0].nome) : sel.length + ' municípios'}</b></div><button type="button" class="rr-dk-x" onclick="rdSelLimpar()" title="Limpar seleção (Esc)"><i class="fa-solid fa-xmark"></i></button></header>
       ${sel.length > 1 ? `<div class="rr-dk-chips">${ms.map(m => `<span style="--c:${(c.dres[c.atrib[m.k]] || {}).cor || '#94a3b8'}"><i></i>${esc(m.nome)}<button type="button" onclick="rdSelTirar(${arg(m.k)})" title="Tirar">×</button></span>`).join('')}</div>` : ''}
@@ -10406,7 +10416,7 @@ function rdDock(C, A, card){
       <div class="rr-dk-at">Hoje em ${atuais.map(k => `<span class="chip" style="--c:${(c.dres[k] || {}).cor}">${esc((c.dres[k] || {}).nome || '—')}</span>`).join(' ')}${orig.some((o, i) => !atuais.every(k => (c.dres[k].orig || []).includes(o))) ? ` · original: ${orig.map(o => esc(nomeDRE(o))).join(', ')}` : ''}</div>
       ${sedes.length ? `<p class="rr-dk-av"><i class="fa-solid fa-circle-info"></i>${sedes.map(mk => esc(B.mun.get(mk).nome)).join(', ')} ${sedes.length > 1 ? 'são sedes' : 'é sede'} de DRE e fica${sedes.length > 1 ? 'm' : ''} onde está${sedes.length > 1 ? 'ão' : ''}. Para mudar, edite a DRE e troque a sede.</p>` : ''}
       <div class="rr-dk-t"><b>Mover para</b><small>passe o mouse para ver no mapa · ordenado pela distância</small></div>
-      <div class="rr-dsts">${linhas}</div>
+      <div class="rr-dsts">${linhas}${linOC}</div>
       <footer class="rr-dk-f">${ms.some(m => !(c.dres[c.atrib[m.k]].orig || []).includes(m.dre)) ? `<button type="button" class="btn btn-sm rr-orig" onclick="rdRestMun(${arg(sel)})"><i class="fa-solid fa-clock-rotate-left"></i>Voltar à DRE original</button>` : ''}
         ${sel.length === 1 && !sedes.length ? `<button type="button" class="btn btn-s btn-sm" onclick="rdCriar(${arg(sel[0])})"><i class="fa-solid fa-circle-plus"></i>Nova DRE com sede aqui</button>` : ''}</footer>
     </div>`;
@@ -10419,19 +10429,19 @@ function rdDock(C, A, card){
   return `<div class="rr-dk">
     <div class="rr-dk-ini"><b><i class="fa-solid fa-hand-pointer"></i>Mover municípios</b><ol><li><b>Clique</b> num município no mapa (<b>Shift</b> soma vários, <b>Shift+arrastar</b> pega uma área)</li><li>Compare os <b>destinos</b>: distância, escolas e carga de cada DRE</li><li><b>Clique no destino</b> para mover — Ctrl+Z desfaz</li></ol></div>
     <div class="rr-dk-t"><b>${C.A.length} DREs no cenário</b><small>clique para destacar e ver os detalhes</small></div>
-    <div class="rr-dk-l">${ordL.map(x => `<button type="button" style="--c:${x.cor}" onclick="rdFocar(${arg(x.k)})"><i class="pt"></i><span class="n">${esc(x.nome)}<small>${x.nMun} mun. · ${fmtKm(x.med)}</small></span><span class="br"><i style="width:${x.n / mx * 100}%"></i></span><b>${x.n}</b><em style="color:${corCarga(x.carga)}" title="Índice de carga">${f2(x.carga)}</em></button>`).join('')}</div>
+    <div class="rr-dk-l">${ordL.map(x => `<button type="button" style="--c:${x.cor}" onclick="rdFocar(${arg(x.k)})"><i class="pt"></i><span class="n">${esc(x.nome)}<small>${x.nMun} mun. · ${fmtKm(x.med)}</small></span><span class="br"><i style="width:${x.n / mx * 100}%"></i></span><b>${x.n}</b><em style="color:${corCarga(x.carga)}" title="Índice de carga">${f2(x.carga)}</em></button>`).join('')}${C.O.length ? `<small class="rr-oc-sep"><i class="fa-solid fa-landmark"></i>Vinculado ao Órgão Central · não conta como DRE</small>${C.O.map(x => `<button type="button" class="oc" style="--c:${x.cor}" onclick="rdFocar(${arg(x.k)})"><i class="pt"></i><span class="n">${esc(x.nome)}<small>${x.mun.size} mun. · ${fmtN(x.alunos)} alunos</small></span><span class="br"></span><b>${x.n}</b><em>—</em></button>`).join('')}` : ''}</div>
   </div>`;
 }
 
 /* ---------- pop-up de edição do município no mapa (1.75.0) ---------- */
 rd.pop = false; rd.popXY = null; rd.popEsc = false;
-function rdMoverEscola(cod, k){ const c = rdGarantir(), B = rdBase(), e = B.E.find(x => String(x.codigo) === String(cod)); if (!e) return;
+function rdMoverEscola(cod, k){ if (k === '__oc') { const c0 = rdGarantir(); k = rdKeyOC(c0); if (!k) rdMudar(x => { k = rdNovoOC(x); }, ''); } const c = rdGarantir(), B = rdBase(), e = B.E.find(x => String(x.codigo) === String(cod)); if (!e) return;
   rdMudar(c => { const base = c.atrib[chaveMun(e.municipio)]; if (!k || k === base) delete c.exc[cod]; else c.exc[cod] = k; }, `${e.nome}: ${k && c.dres[k] ? 'atendida por ' + c.dres[k].nome : 'segue a DRE do município'}.`); }
 function rdPopover(C){
   const c = C.c, B = rdBase(), sel = [...rd.selMun].filter(mk => B.mun.has(mk)); if (!sel.length) return '';
   const ms = sel.map(mk => B.mun.get(mk)), um = sel.length === 1, m = ms[0], pe = ms.reduce((t, x) => t + x.esc.length, 0) || 1;
   const lat = ms.reduce((t, x) => t + x.lat * x.esc.length, 0) / pe, lng = ms.reduce((t, x) => t + x.lng * x.esc.length, 0) / pe;
-  const atuais = [...new Set(sel.map(mk => c.atrib[mk]))], dAt = atuais.length === 1 ? c.dres[atuais[0]] : null, sede = sel.some(mk => Object.values(c.dres).some(d => d.sede === mk));
+  const atuais = [...new Set(sel.map(mk => c.atrib[mk]))], dAt = atuais.length === 1 ? c.dres[atuais[0]] : null, sede = sel.some(mk => Object.values(c.dres).some(d => !d.oc && d.sede === mk));
   const kmA = ms.reduce((t, x) => { const p = rdPt(c, c.atrib[x.k]); return t + (p ? kmEntre([x.lat, x.lng], p) * x.esc.length : 0); }, 0) / pe;
   const dest = C.A.filter(x => x.pt && !(atuais.length === 1 && atuais[0] === x.k)).map(x => ({ x, km:ms.reduce((t, y) => t + kmEntre([y.lat, y.lng], x.pt) * y.esc.length, 0) / pe })).sort((a, b) => a.km - b.km);
   const orig = [...new Set(ms.map(x => x.dre))], foraOrig = ms.some(x => !(c.dres[c.atrib[x.k]].orig || []).includes(x.dre));
@@ -10447,9 +10457,10 @@ function rdPopover(C){
     ${sede ? `<p class="rr-pop-av"><i class="fa-solid fa-circle-info"></i>${um ? 'É sede de DRE' : 'Há uma sede na seleção'}: para mudar, edite a DRE e troque a sede.</p>` : `
     <div class="rr-pop-t"><b><i class="fa-solid fa-arrow-right-arrow-left"></i>Mudar para outra DRE</b></div>
     <div class="rr-pop-d">${dest.slice(0, rd.popTodas ? 99 : 4).map(({ x, km }, i) => `<button type="button" style="--c:${x.cor}" onmouseenter="rdPrev(${arg(x.k)})" onmouseleave="rdPrev('')" onclick="rdMoverSel(${arg(x.k)})"><i class="pt"></i><span><b>${esc(x.nome)}</b>${i === 0 ? '<em>mais perto</em>' : ''}${orig.length === 1 && (x.orig || []).includes(orig[0]) ? '<em class="og">original</em>' : ''}<small>${fmtKm(km)} · ~${fmtHoras(km)} <span class="${km > kmA + 5 ? 'ruim' : km < kmA - 5 ? 'bom' : ''}">${km >= kmA ? '+' : '−'}${fmtKm(Math.abs(km - kmA))}</span> · ${x.n} escolas</small></span><i class="fa-solid fa-arrow-right go"></i></button>`).join('')}</div>
-    ${dest.length > 4 ? `<button type="button" class="rr-pop-mais" onclick="rd.popTodas=!rd.popTodas;renderRedre()">${rd.popTodas ? 'Mostrar só as 4 mais próximas' : `Ver todas as ${dest.length} DREs`}</button>` : ''}`}
+    ${dest.length > 4 ? `<button type="button" class="rr-pop-mais" onclick="rd.popTodas=!rd.popTodas;renderRedre()">${rd.popTodas ? 'Mostrar só as 4 mais próximas' : `Ver todas as ${dest.length} DREs`}</button>` : ''}
+    <div class="rr-pop-oc">${rdLinhasOC(C, atuais, 'pop')}</div>`}
     ${um ? `<details class="rr-pop-esc" ${rd.popEsc ? 'open' : ''} ontoggle="rd.popEsc=this.open"><summary><i class="fa-solid fa-school"></i>Escolas do município (${m.esc.length})<small>pode atender uma escola por outra DRE</small></summary>
-      <div>${m.esc.slice().sort((a, b) => num(b.alunos) - num(a.alunos)).map(e => { const k = rdDreEsc(c, e); return `<label><span><b>${esc(e.nome)}</b><small>${fmtN(num(e.alunos))} alunos · ${esc(rotuloTipo(e.tipo))}${e.localidade === 'RURAL' ? ' · rural' : ''}</small></span><select onchange="rdMoverEscola('${esc(String(e.codigo))}',this.value)"><option value="">${esc((c.dres[c.atrib[m.k]] || {}).nome || '')} (do município)</option>${C.A.filter(x => x.k !== c.atrib[m.k]).map(x => `<option value="${esc(x.k)}" ${k === x.k ? 'selected' : ''}>${esc(x.nome)}</option>`).join('')}</select></label>`; }).join('')}</div></details>` : ''}
+      <div>${m.esc.slice().sort((a, b) => num(b.alunos) - num(a.alunos)).map(e => { const k = rdDreEsc(c, e); return `<label><span><b>${esc(e.nome)}</b><small>${fmtN(num(e.alunos))} alunos · ${esc(rotuloTipo(e.tipo))}${e.localidade === 'RURAL' ? ' · rural' : ''}</small></span><select onchange="rdMoverEscola('${esc(String(e.codigo))}',this.value)"><option value="">${esc((c.dres[c.atrib[m.k]] || {}).nome || '')} (do município)</option>${C.A.filter(x => x.k !== c.atrib[m.k]).map(x => `<option value="${esc(x.k)}" ${k === x.k ? 'selected' : ''}>${esc(x.nome)}</option>`).join('')}${C.O.filter(x => x.k !== c.atrib[m.k]).map(x => `<option value="${esc(x.k)}" ${k === x.k ? 'selected' : ''}>${esc(x.nome)} (Órgão Central)</option>`).join('')}${C.O.length ? '' : '<option value="__oc">Órgão Central (criar)</option>'}</select></label>`; }).join('')}</div></details>` : ''}
     <footer>${foraOrig ? `<button type="button" class="btn btn-sm rr-orig" onclick="rdRestMun(${arg(sel)})"><i class="fa-solid fa-clock-rotate-left"></i>Voltar à original</button>` : ''}${um && !sede ? `<button type="button" class="btn btn-s btn-sm" onclick="rdCriar(${arg(m.k)})"><i class="fa-solid fa-circle-plus"></i>Nova DRE aqui</button>` : ''}<button type="button" class="btn btn-g btn-sm" onclick="rd.pop=false;renderRedre()" title="Manter selecionado e usar o painel ao lado">Painel completo</button></footer>
   </div>`;
 }
@@ -10470,7 +10481,8 @@ function rdMapaRel(C, o){
   const mv = G.feats.filter(f => muda.has(f.mk)).map(f => `<path d="${f.d}" fill="none" stroke="#0f172a" stroke-width="2.6" stroke-linejoin="round"/>`).join('');
   const esc2 = o.escolas ? B.E.map(e => { const d = c.dres[rdDreEsc(c, e)]; if (!d) return ''; const [x, y] = G.P(e.latitude, e.longitude); return `<circle cx="${f1(x)}" cy="${f1(y)}" r="2.4" fill="${d.cor}" stroke="#ffffff" stroke-width=".4"/>`; }).join('') : '';
   const nomes = o.nomes ? G.feats.map(f => { const m = B.mun.get(f.mk); if (!m) return ''; const [x, y] = G.P(m.lat, m.lng); return halo(f1(x), f1(y - 4), esc(f.nome), `text-anchor="middle" font-family="${FIG_FONTE}" font-size="8" fill="#334155"`); }).join('') : '';
-  const sedes = C.A.map(x => { if (!x.pt) return ''; const [sx, sy] = G.P(x.pt[0], x.pt[1]), nova = o.depois && x.orig.length !== 1;
+  const ocs = C.O.map(x => { if (!x.pt) return ''; const [sx, sy] = G.P(x.pt[0], x.pt[1]); return `<rect x="${f1(sx + 12)}" y="${f1(sy - 52)}" width="34" height="34" rx="7" fill="${x.cor}" stroke="#ffffff" stroke-width="3"/><text x="${f1(sx + 29)}" y="${f1(sy - 30)}" text-anchor="middle" font-family="${FIG_FONTE}" font-size="14" font-weight="bold" fill="#ffffff">${x.n}</text>`; }).join('');
+  const sedes = ocs + C.A.map(x => { if (!x.pt) return ''; const [sx, sy] = G.P(x.pt[0], x.pt[1]), nova = o.depois && x.orig.length !== 1;
     return `${nova ? `<circle cx="${f1(sx)}" cy="${f1(sy)}" r="24" fill="none" stroke="#0f172a" stroke-width="2.2" stroke-dasharray="5 4"/>` : ''}<circle cx="${f1(sx)}" cy="${f1(sy)}" r="17" fill="${x.cor}" stroke="#ffffff" stroke-width="3"/><text x="${f1(sx)}" y="${f1(sy + 5)}" text-anchor="middle" font-family="${FIG_FONTE}" font-size="14" font-weight="bold" fill="#ffffff">${x.n}</text>${halo(f1(sx), f1(sy + 37), esc(x.nome.replace(/^DRE\s+/i, '')), `text-anchor="middle" font-family="${FIG_FONTE}" font-size="17" font-weight="bold" fill="#0f172a"`)}`; }).join('');
   const cab = `<rect x="-10" y="-84" width="${G.W + 20}" height="64" rx="12" fill="${o.depois ? '#1e3a8a' : '#475569'}"/><text x="14" y="-41" font-family="${FIG_FONTE}" font-size="32" font-weight="bold" fill="#ffffff">${o.depois ? 'DEPOIS' : 'ANTES'}</text><text x="${o.depois ? 176 : 152}" y="-42" font-family="${FIG_FONTE}" font-size="24" fill="#e2e8f0">${esc(o.rotulo || '')}</text>`;
   return `<g transform="translate(${dx},${dy})">${cab}<path d="${G.contorno}" fill="#f8fafc" stroke="none"/>${mun}<path d="${G.pathMesh(mesh)}" fill="none" stroke="#1e293b" stroke-width="1.7" stroke-linejoin="round"/>${mv}<path d="${G.contorno}" fill="none" stroke="#0f172a" stroke-width="1.8"/>${esc2}${nomes}${sedes}</g>`;
@@ -10480,6 +10492,7 @@ function rdRelFiguras(A, C, F){
   const rA = `estrutura original · ${A.G.nDre} DREs`, rC = `cenário · ${C.G.nDre} DREs`;
   const ext = Object.keys(A.c.dres).filter(k => !C.c.dres[k]);
   const leg = C.A.slice().sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')).map(x => [x.cor, `${x.nome} (${x.n})${!x.orig.length ? ' · nova' : x.orig.length > 1 ? ' · fundida' : ''}`])
+    .concat(C.O.map(x => [x.cor, `${x.nome} (${x.n}) · Órgão Central, não conta como DRE (quadrado)`]))
     .concat(ext.map(k => [A.c.dres[k].cor, `${A.c.dres[k].nome} · extinta/incorporada (só no ANTES)`]));
   if (muda.size) leg.push(['#0f172a', `Contorno escuro e cor forte: município que muda de DRE (${muda.size})`]);
   leg.push(['#ffffff', 'Círculo: sede da DRE, com o número de escolas'], ...(C.A.some(x => x.orig.length !== 1) ? [['#94a3b8', 'Anel tracejado: DRE nova ou fundida']] : []));
@@ -10505,23 +10518,23 @@ function rdRelBlocos(F, emis){
   const extK = Object.keys(A0.dres).filter(k => !c.dres[k]), incorp = k => Object.values(c.dres).find(d => (d.orig || []).length > 1 && d.orig.includes(k));
   const linD = [];
   Object.entries(c.dres).forEach(([k, d]) => { const o = d.orig || [], x = C.D[k], antes = o.reduce((t, q) => t + ((A.D[q] || {}).n || 0), 0);
-    let sit = ''; if (!o.length) sit = 'Criada'; else if (o.length > 1) sit = 'Fundida: ' + o.map(q => (A0.dres[q] || {}).nome || nomeDRE(q)).join(' + ');
+    let sit = ''; if (d.oc) sit = o.length ? 'Transformada em vinculação ao Órgão Central (não conta como DRE)' : 'Vinculação ao Órgão Central (não conta como DRE)'; else if (!o.length) sit = 'Criada'; else if (o.length > 1) sit = 'Fundida: ' + o.map(q => (A0.dres[q] || {}).nome || nomeDRE(q)).join(' + ');
     else if (A0.dres[k] && (d.sede !== A0.dres[k].sede || d.nome !== A0.dres[k].nome)) sit = [d.nome !== A0.dres[k].nome ? 'Nome alterado (era ' + A0.dres[k].nome + ')' : '', d.sede !== A0.dres[k].sede ? 'Sede alterada (era ' + ((B.mun.get(A0.dres[k].sede) || {}).nome || '—') + ')' : ''].filter(Boolean).join('; ');
     if (sit) linD.push([{ x:d.nome, b:true }, sit, x ? x.sedeNome : '—', o.length ? fmtN(antes) : '—', x ? fmtN(x.n) : '0']); });
   extK.forEach(k => { const f = incorp(k), x = A.D[k]; if (f) return; linD.push([{ x:A0.dres[k].nome, b:true }, 'Extinta: municípios redistribuídos', x ? x.sedeNome : '—', x ? fmtN(x.n) : '0', '0']); });
-  const nCri = Object.values(c.dres).filter(d => !(d.orig || []).length).length, nFus = Object.values(c.dres).filter(d => (d.orig || []).length > 1).length, nExt = extK.filter(k => !incorp(k)).length;
+  const nCri = Object.values(c.dres).filter(d => !d.oc && !(d.orig || []).length).length, nFus = Object.values(c.dres).filter(d => (d.orig || []).length > 1).length, nExt = extK.filter(k => !incorp(k)).length;
   const escMv = mv.reduce((t, x) => t + x.m.esc.length, 0), aluMv = mv.reduce((t, x) => t + x.m.alunos, 0);
   // escolas com vinculação própria diferente da original
   const excL = B.E.filter(e => (c.exc[e.codigo] || '') !== (A0.exc[e.codigo] || '') && c.exc[e.codigo]).map(e => [e.nome, e.municipio, (A0.dres[rdDreEsc(A0, e)] || {}).nome || nomeDRE(e.dre), (c.dres[c.exc[e.codigo]] || {}).nome || '—']);
   if (S.resumo) { H1('Resumo do cenário');
-    Bl.push({ t:'p', x:dif.total ? [`O cenário `, [nomeCen, true], ` propõe `, [String(h.nDre), true], ` Diretorias Regionais de Educação (hoje são ${g.nDre})`, nCri || nFus || nExt ? `: ${[nCri ? nCri + ' criada(s)' : '', nFus ? nFus + ' fundida(s)' : '', nExt ? nExt + ' extinta(s)' : ''].filter(Boolean).join(', ')}` : '', `. `, mv.length ? [`${mv.length} município(s) mudam de DRE, levando ${fmtN(escMv)} escolas e ${fmtN(aluMv)} alunos. `, false] : '', `A distância média da escola até a sede passa de ${fmtKm(g.kmMed)} para `, [fmtKm(h.kmMed), true], ` e o número de escolas a mais de 200 km passa de ${fmtN(g.n200)} para `, [fmtN(h.n200), true], '.']
+    Bl.push({ t:'p', x:dif.total ? [`O cenário `, [nomeCen, true], ` propõe `, [String(h.nDre), true], ` Diretorias Regionais de Educação (hoje são ${g.nDre})`, nCri || nFus || nExt ? `: ${[nCri ? nCri + ' criada(s)' : '', nFus ? nFus + ' fundida(s)' : '', nExt ? nExt + ' extinta(s)' : ''].filter(Boolean).join(', ')}` : '', `. `, mv.length ? [`${mv.length} município(s) mudam de DRE, levando ${fmtN(escMv)} escolas e ${fmtN(aluMv)} alunos. `, false] : '', `A distância média da escola até a sede passa de ${fmtKm(g.kmMed)} para `, [fmtKm(h.kmMed), true], ` e o número de escolas a mais de 200 km passa de ${fmtN(g.n200)} para `, [fmtN(h.n200), true], '.', h.oc.n ? ` ${fmtN(h.oc.n)} escola(s) de ${h.oc.nMun} município(s) ficam vinculadas ao Órgão Central e não entram nos indicadores das DREs.` : '']
       : 'O cenário ainda é igual à estrutura original: nenhuma DRE ou município foi alterado.' });
     Bl.push({ t:'kpis', it:[['DREs', String(h.nDre), `antes ${g.nDre} · ${sinal(h.nDre - g.nDre)}`, '#1e3a8a'], ['Mudanças', fmtN(dif.total), `${mv.length} município(s) mudam de DRE`, '#7c3aed'], ['Distância média', fmtKm(h.kmMed), `antes ${fmtKm(g.kmMed)} · ${sinal(h.kmMed - g.kmMed, fmtKm)}`, '#0891b2'], ['Escolas > 200 km', fmtN(h.n200), `antes ${fmtN(g.n200)} · ${sinal(h.n200 - g.n200)}`, '#dc2626'],
       ['Indíg./quil./campo > 200 km', fmtN(h.esp200), `antes ${fmtN(g.esp200)} · ${sinal(h.esp200 - g.esp200)}`, '#c2410c'], ['Desequilíbrio', fmtP(h.cv * 100), `antes ${fmtP(g.cv * 100)}`, '#7c3aed'], ['Deslocamento/ano', fmtRc(h.custoDesl), `antes ${fmtRc(g.custoDesl)}`, '#0f766e'], ['Maior carga', f2(cmax(C.A)), `antes ${f2(cmax(A.A))} · 1,0 = média`, '#d97706']] }); }
   if (S.indic) { H1('Indicadores antes e depois');
     const L = [['DREs', g.nDre, h.nDre, 'n'], ['Escolas por DRE (média)', g.mediaEsc, h.mediaEsc, 'f'], ['Maior DRE (escolas)', g.maior.n, h.maior ? h.maior.n : 0, 'n'], ['Menor DRE (escolas)', g.menor.n, h.menor ? h.menor.n : 0, 'n'], ['Desequilíbrio entre DREs', g.cv, h.cv, 'p'],
       ['Alunos por DRE (média)', g.tot.alunos / Math.max(1, g.nDre), h.tot.alunos / Math.max(1, h.nDre), 'n'], ...(h.tot.prof ? [['Profissionais por DRE (média)', g.profMed, h.profMed, 'n']] : []), ['Distância média escola → sede', g.kmMed, h.kmMed, 'km'], ['Escolas a mais de 200 km', g.n200, h.n200, 'n'], ['Escolas a mais de 300 km', g.n300, h.n300, 'n'],
-      ['Indígenas, quilombolas e campo > 200 km', g.esp200, h.esp200, 'n'], ['Maior índice de carga', cmax(A.A), cmax(C.A), 'f'], ['Deslocamento estimado por ano', g.custoDesl, h.custoDesl, 'rs'], ...(h.custoFixo !== null ? [['Custo fixo das DREs por ano', g.custoFixo, h.custoFixo, 'rs'], ['Custo total por ano', g.custoTotal, h.custoTotal, 'rs']] : [])];
+      ['Indígenas, quilombolas e campo > 200 km', g.esp200, h.esp200, 'n'], ...(g.oc.n || h.oc.n ? [['Escolas vinculadas ao Órgão Central', g.oc.n, h.oc.n, 'n']] : []), ['Maior índice de carga', cmax(A.A), cmax(C.A), 'f'], ['Deslocamento estimado por ano', g.custoDesl, h.custoDesl, 'rs'], ...(h.custoFixo !== null ? [['Custo fixo das DREs por ano', g.custoFixo, h.custoFixo, 'rs'], ['Custo total por ano', g.custoTotal, h.custoTotal, 'rs']] : [])];
     const fm = (v, f) => f === 'km' ? fmtKm(v) : f === 'rs' ? fmtRc(v) : f === 'p' ? fmtP(v * 100) : f === 'f' ? f2(v) : fmtN(Math.round(v));
     Bl.push({ t:'tab', cab:['Indicador', 'Antes', 'Depois', 'Variação'], dir:[1, 2, 3], lin:L.map(([r, a, b, f]) => { const d = b - a; return [r, fm(a, f), { x:fm(b, f), b:true }, Math.abs(d) < 1e-9 ? 'igual' : (d > 0 ? '+' : '−') + fm(Math.abs(d), f)]; }) }); }
   if (S.mapas) { H1('Mapas antes e depois'); rdRelFiguras(A, C, F).forEach(r => Bl.push(FIG(r))); }
@@ -10537,6 +10550,7 @@ function rdRelBlocos(F, emis){
     Bl.push({ t:'tab', pq:true, cab:['DRE', 'Sede', 'Escolas', 'Var.', 'Alunos', ...(h.tot.prof ? ['Profis.'] : []), 'Munic.', 'Dist. média', '> 200 km', 'Carga'], dir:[2, 3, 4, 5, 6, 7, 8, 9],
       lin:C.A.slice().sort((a, b) => b.n - a.n).map(x => { const antes = x.orig.reduce((t, q) => t + ((A.D[q] || {}).n || 0), 0), d = x.n - antes;
         return [{ x:x.nome, b:true }, x.sedeNome, fmtN(x.n), x.orig.length ? (d ? (d > 0 ? '+' : '−') + fmtN(Math.abs(d)) : 'igual') : 'nova', fmtN(x.alunos), ...(h.tot.prof ? [fmtN(Math.round(x.prof))] : []), String(x.nMun), fmtKm(x.med), fmtN(x.n200), { x:f2(x.carga), cor:x.carga >= 1.4 ? '#fee2e2' : x.carga >= 1.15 ? '#fef3c7' : '' }]; }) },
+      ...(h.oc.L.length ? [{ t:'p', x:[['Fora das DREs: ', true], h.oc.L.map(x => `${x.nome}, com ${fmtN(x.n)} escola(s), ${fmtN(x.alunos)} alunos e ${x.mun.size} município(s)`).join('; ') + '. Essas escolas não entram no quadro nem nos indicadores das DREs.'] }] : []),
       { t:'nota', x:'Var.: diferença de escolas em relação à DRE original (nas fundidas, soma das DREs de origem). Carga: índice que combina escolas, alunos, profissionais e deslocamento; 1,0 é a média das DREs do cenário.' }); }
   if (S.leit) { H1('Leitura e pontos de atenção'); Bl.push({ t:'alertas', it:rdLeitura(A, C).map(([t, x]) => [t, rdHtmlRuns(x)]) }); }
   const obs = (F.obs || '').trim() || (c.obs || '').trim();
@@ -10643,3 +10657,33 @@ function cdPrev(){
 function cdSet(k, c, soPrevia){ cdState.sel[k] = c; if (soPrevia) cdPrev(); else cdRender(); }
 function cdSugerir(){ cdState.sel = sugerirCoresDRE(cdState.keys, cdState.V); cdRender(); }
 function cdPadrao(){ cdState.sel = Object.assign({}, cdState.pad); cdRender(); }
+
+/* ---------- Vinculação ao Órgão Central (1.80.0): fica fora das DREs e não conta nos indicadores delas ---------- */
+function rdNovoOC(c, nome){
+  const B = rdBase(), k = 'oc' + Date.now().toString(36), cb = chaveMun('Cuiabá');
+  c.dres[k] = { nome:nome || 'Órgão Central', sede:B.mun.has(cb) ? cb : [...B.mun.keys()][0], cor:'#334155', orig:[], oc:true };
+  return k;
+}
+const rdKeyOC = c => Object.keys(c.dres).find(k => c.dres[k].oc) || '';
+function rdVincularOC(){ const c = rdGarantir(); let k = rdKeyOC(c); if (!k) rdMudar(x => { k = rdNovoOC(x); }, ''); rdMoverSel(k); }
+function rdLinhasOC(C, atuais, modo){
+  const L = C.O.filter(x => !(atuais.length === 1 && atuais[0] === x.k)), um = atuais.length === 1 && C.D[atuais[0]] && C.D[atuais[0]].oc;
+  const bt = (k, nome, sub, cor) => modo === 'pop'
+    ? `<button type="button" class="oc" style="--c:${cor}" ${k ? `onmouseenter="rdPrev(${arg(k)})" onmouseleave="rdPrev('')" onclick="rdMoverSel(${arg(k)})"` : 'onclick="rdVincularOC()"'}><i class="fa-solid fa-landmark pt"></i><span><b>${esc(nome)}</b><small>${sub}</small></span><i class="fa-solid fa-arrow-right go"></i></button>`
+    : `<button type="button" class="rr-dst rr-dst-oc" style="--c:${cor}" ${k ? `onmouseenter="rdPrev(${arg(k)})" onmouseleave="rdPrev('')" onclick="rdMoverSel(${arg(k)})"` : 'onclick="rdVincularOC()"'}><i class="fa-solid fa-landmark pt"></i><span class="n"><b>${esc(nome)}</b><small>${sub}</small></span><i class="fa-solid fa-arrow-right go"></i></button>`;
+  const itens = L.length ? L.map(x => bt(x.k, x.nome, `não conta como DRE · ${fmtN(x.n)} escola(s) vinculada(s)`, x.cor)).join('') : um ? '' : bt('', 'Vincular ao Órgão Central', 'sai das DREs e não conta nos indicadores delas', '#334155');
+  return itens ? `<div class="rr-oc-t"><i class="fa-solid fa-landmark"></i>Ou vincular sem contar como DRE</div>${modo === 'pop' ? `<div class="rr-pop-d">${itens}</div>` : itens}` : '';
+}
+function rdOrgaoCentral(){
+  const c = rdGarantir(), C = rdCalc(c), k0 = rdKeyOC(c);
+  if (k0) { rd.foco = k0; renderRedre(); return rdEditar(k0); }
+  const dres = C.A.slice().sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+  abrirModal({ titulo:'Vincular ao Órgão Central', rotulo:'Criar vinculação', largura:580, html:`<p style="margin-top:0">Municípios e escolas vinculados ao <b>Órgão Central</b> saem das DREs e <b>não entram</b> nos indicadores delas (quantidade de DREs, carga, distâncias, desequilíbrio e custos). Eles aparecem à parte, com hachura no mapa.</p>
+    <label><span class="rot">Nome</span><input id="rr-on" class="campo" value="Órgão Central" placeholder="ex.: Órgão Central · SGR"></label>
+    <label><span class="rot">Começar com</span><select id="rr-oo" class="campo" onchange="const n=document.getElementById('rr-on');if(this.value&&n.value==='Órgão Central')n.value=this.selectedOptions[0].dataset.n"><option value="">Nenhum município: escolho depois no mapa</option>${dres.map(x => `<option value="${esc(x.k)}" data-n="${esc(x.nome)}">Transformar ${esc(x.nome)} (${fmtN(x.n)} escolas) em vinculação ao Órgão Central</option>`).join('')}</select></label>
+    <p class="s" style="font-size:12px;color:var(--mut);margin:0">Depois, clique num município no mapa e escolha <b>Órgão Central</b> no destino. Para vincular só uma escola, use <b>Escolas do município</b> no pop-up.</p>`,
+    aoConfirmar: async m => { const nome = m.querySelector('#rr-on').value.trim() || 'Órgão Central', conv = m.querySelector('#rr-oo').value; let k = conv;
+      if (conv && dres.length < 2) throw new Error('O cenário precisa continuar com pelo menos uma DRE.');
+      rdMudar(x => { if (conv) { x.dres[conv].oc = true; x.dres[conv].nome = nome; } else k = rdNovoOC(x, nome); }, conv ? `${nome}: agora vinculado ao Órgão Central, fora da contagem das DREs.` : `${nome} criado. Clique nos municípios e escolha-o no destino.`);
+      rd.foco = k; renderRedre(); } });
+}
