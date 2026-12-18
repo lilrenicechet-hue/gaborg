@@ -43,7 +43,7 @@
    GABOrg · Organização institucional da SEDUC-MT
    Front-end único. Backend: Google Apps Script + Google Sheets (Codigo.gs)
    ===================================================================== */
-const VERSAO = '1.80.0';
+const VERSAO = '1.80.1';
 const NW = 236, NH = 82, GX = 26, GY = 50, GV = 14, IND = 30;
 
 const TIPOS = {
@@ -9669,6 +9669,15 @@ function rdAtual(){
   return { id:'', nome:'Estrutura atual', dres, atrib, exc };
 }
 const rdCopia = c => JSON.parse(JSON.stringify(c));
+/* 1.80.1 · estrutura original com as cores acompanhando o cenário: a mesma DRE tem a mesma cor no ANTES e no DEPOIS */
+function rdAntesCor(c){
+  const A0 = rdAtual(); if (!c || !c.dres) return A0; const cor = {}, usadas = new Set();
+  Object.keys(A0.dres).forEach(k => { if (c.dres[k]) { cor[k] = c.dres[k].cor; usadas.add(cor[k]); } });
+  Object.values(c.dres).forEach(d => { const o = (d.orig || []).filter(k => A0.dres[k] && !cor[k]); if (o.length && !usadas.has(d.cor)) { cor[o[0]] = d.cor; usadas.add(d.cor); } });
+  Object.keys(A0.dres).forEach(k => { if (cor[k]) return; const c0 = A0.dres[k].cor; cor[k] = !usadas.has(c0) ? c0 : (CORES_DRE.concat(PALETA_DRE).find(x => !usadas.has(x)) || c0); usadas.add(cor[k]); });
+  Object.keys(A0.dres).forEach(k => { A0.dres[k].cor = cor[k]; });
+  return A0;
+}
 const rdDreEsc = (c, e) => { const x = c.exc && c.exc[e.codigo]; return x && c.dres[x] ? x : c.atrib[chaveMun(e.municipio)]; };
 const rdPt = (c, k) => { const d = c.dres[k], m = d && rdBase().mun.get(d.sede); return m ? [m.lat, m.lng] : null; };
 function rdCalc(c){
@@ -9932,7 +9941,7 @@ function rdFocar(k){ rd.foco = rd.foco === k ? '' : k; const C = rdCalc(rdGarant
 function renderRedre(){
   const el = $('#rr-corpo'); if (!el) return;
   if (!escolasLista().length) { el.innerHTML = '<div class="cartao vazio">Sem base de escolas para simular.</div>'; return; }
-  const B = rdBase(), c = rdGarantir(), A = rdCalc(rdAtual()), C = rdCalc(c), g = A.G, h = C.G, salvos = rdSalvos(), ed = podeGestao(), mud = rdMudancas(c);
+  const B = rdBase(), c = rdGarantir(), A = rdCalc(rdAntesCor(c)), C = rdCalc(c), g = A.G, h = C.G, salvos = rdSalvos(), ed = podeGestao(), mud = rdMudancas(c);
   const f1 = v => (v || 0).toLocaleString('pt-BR', { maximumFractionDigits:1 }), f2 = v => (v || 0).toLocaleString('pt-BR', { maximumFractionDigits:2 });
   const dl = (a, b, menorMelhor, fmt) => { const d = b - a; if (Math.abs(d) < 1e-9 || (fmt === 'km' && Math.abs(d) < .5) || (fmt === 'n' && Math.abs(d) < .5)) return '<span class="rr-dl ig">igual</span>'; const bom = menorMelhor === null ? null : menorMelhor ? d < 0 : d > 0;
     const v = fmt === 'km' ? fmtKm(Math.abs(d)) : fmt === 'rs' ? fmtRc(Math.abs(d)) : fmt === 'p' ? fmtP(Math.abs(d) * 100) : fmt === 'f' ? f1(Math.abs(d)) : fmtN(Math.abs(Math.round(d)));
@@ -10505,7 +10514,7 @@ function rdRelFiguras(A, C, F){
   return [{ svg:svgDe(w, H1, rdMapaRel(A, oA) + rdMapaRel(C, Object.assign({ dx:W1 + gap }, oC)) + `<path d="M${f1(W1 - 10 + gap / 2 - 9)},${f1(G.H / 2 - 14)}l18,14l-18,14z" fill="#94a3b8"/>`), w, h:H1, leg, mapa:true, titulo:'Antes e depois: divisão das DREs' }];
 }
 function rdRelBlocos(F, emis){
-  const B = rdBase(), c = rdGarantir(), A0 = rdAtual(), A = rdCalc(A0), C = rdCalc(c), g = A.G, h = C.G, mud = rdMudancas(c), mv = mud.filter(x => x.tipo === 'mudou'), dif = rdDiferencas(c), S = F.sec;
+  const B = rdBase(), c = rdGarantir(), A0 = rdAntesCor(c), A = rdCalc(A0), C = rdCalc(c), g = A.G, h = C.G, mud = rdMudancas(c), mv = mud.filter(x => x.tipo === 'mudou'), dif = rdDiferencas(c), S = F.sec;
   const nomeCen = c.id ? c.nome : c.alterado ? 'Cenário em edição (não salvo)' : 'Estrutura atual';
   const sinal = (d, fmt) => Math.abs(d) < 1e-9 ? 'igual' : (d > 0 ? '+' : '−') + (fmt ? fmt(Math.abs(d)) : fmtN(Math.abs(Math.round(d))));
   const f1 = v => (v || 0).toLocaleString('pt-BR', { maximumFractionDigits:1 }), f2 = v => (v || 0).toLocaleString('pt-BR', { maximumFractionDigits:2 });
